@@ -23,18 +23,18 @@
   },
   "homepage": "https://github.com/StefBisti/palimpsa#readme",
   "dependencies": {
-    "@hocuspocus/extension-database": "^4.8.0",
-    "@hocuspocus/extension-logger": "^4.8.0",
+    "@hocuspocus/extension-database": "^4.9.0",
+    "@hocuspocus/extension-logger": "^4.9.0",
     "@hocuspocus/server": "^4.8.0",
-    "jose": "^6.2.17",
+    "jose": "^6.2.19",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@hocuspocus/provider": "^4.8.0",
-    "@types/node": "^26.6.6",
+    "@hocuspocus/provider": "^4.9.0",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
-    "oxlint": "^1.94.0",
+    "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2007",
     "typescript": "^7.0.2",
     "yjs": "^13.6.33"
