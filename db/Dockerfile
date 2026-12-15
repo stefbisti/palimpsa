@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # check=error=true
-FROM ghcr.io/amacneil/dbmate:2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
+FROM ghcr.io/amacneil/dbmate:2@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4
 RUN apk upgrade --no-cache
 WORKDIR /app
 COPY ./migrations/ ./db/migrations
