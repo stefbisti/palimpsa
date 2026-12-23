@@ -853,9 +853,9 @@ Losing users' data is the one unforgivable failure.
 - **Atomic commits** with Conventional Commit messages: `feat: add random note names`. Each commit builds and passes tests on its own.
 - Feature branches merge into `dev` with **a merge commit**. This keeps every atomic commit and its signature (GitHub's rebase-and-merge drops signatures), and lets `main` merge back into `dev`.
 - **Urgent fixes:** branch `hotfix/…` from `main` and open a pull request into `main`. After it's reviewed and merged, CI builds the images **from `main`**, deploys them to staging for a check, and the patch release (`v1.0.1`) deploys those same images to production. Nothing built from an unmerged branch ever reaches production. Then a pull request merges `main` back into `dev`.
-- `main` and `dev` are protected: no direct pushes (Claude included), no force pushes, required checks (which must come from GitHub Actions, so no other token can fake a pass), one approval from a founder (`CODEOWNERS` lists both founders for every file, so Claude's account can't approve), signed commits, no admin bypass.
+- `main` and `dev` are protected: no direct pushes (Claude included), no force pushes, required checks (which must come from GitHub Actions, so no other token can fake a pass), one approval from a founder (`CODEOWNERS` lists both founders for every file), signed commits, no admin bypass.
 - **Approvals can't go stale (security review):** new commits dismiss earlier approvals, and the most recent push must be approved by someone other than the person who pushed it.
-- **The founder who drove an issue doesn't approve its pull request** (a rule between the founders, not a technical check).
+- **The founder who drove an issue doesn't approve its pull request.** Claude's pull requests carry that founder's name, so GitHub enforces this by itself.
 - Commits are signed (SSH signing).
 
 ### 12.2 Releases
@@ -948,8 +948,8 @@ Written rules and command filters aren't enough: a hidden instruction in an issu
 
 **From the start (decided):**
 
-- **Claude has its own GitHub identity:** a machine account, `palimpsa-claude`, added to the repository as a collaborator, with a fine-grained token limited to this repository: contents, issues and pull requests (read and write), Actions and commit statuses (read). It has no admin rights, can't change workflows (changes to `.github/workflows/` are pushed by a founder after review), can't approve anything that counts (section 12.1), can't approve deploys and can't create release tags. Its commits are signed with its own key, so the history shows which commits Claude made. The token expires every 90 days.
-- **The founders' own GitHub logins stay out of Claude's terminal.** The `gh` command and git on the founders' machines are logged in as `palimpsa-claude`. Founders do admin work (settings, approvals, tags, deploy approvals) in the browser.
+- **Claude works with a limited token, not the founder's full login** (decided: no separate machine account). Each founder's terminal is logged in to GitHub with a fine-grained token of their own account, limited to this repository: contents, issues and pull requests (read and write), Actions and commit statuses (read). It has no administration or workflow rights, so Claude can push branches and open pull requests but can't change settings or branch rules, approve deploys or edit `.github/workflows/` (founders push workflow changes from the browser or with their full login after review). Pull requests opened this way carry the founder's name, so GitHub itself stops that founder from approving them and the other founder approves. The token expires every 90 days.
+- **The founders' full GitHub logins stay out of Claude's terminal.** Admin work (settings, approvals, tags, deploy approvals) happens in the browser.
 - **Claude Code's deny rules live in a managed settings file** owned by the system administrator (on macOS `/Library/Application Support/ClaudeCode/managed-settings.json`, on Windows `C:\Program Files\ClaudeCode\managed-settings.json`), which Claude can't edit. A hook blocks the same commands as a second layer.
 - **Founders' own access needs a fingerprint or face** (decided: no separate USB security keys): GitHub logins use passkeys; server SSH keys are kept in the computer's secure chip (Secure Enclave on the Mac, Windows Hello on Windows), so they can't be copied and need Touch ID or Windows Hello for every use.
 - **GitHub enforces the rest:** branch rules without admin bypass, deploy approvals with "prevent self-review", and environments tied to branches (section 9.6).
@@ -989,7 +989,7 @@ Whenever a founder corrects one of Claude's decisions, the lesson becomes a writ
 - Set up Porkbun email forwarding for `contact@palimpsa.app`.
 - Delete the unused `palimpsa-*` container packages from GitHub's registry, so names don't clash.
 - Turn on two-factor login on both GitHub accounts; add the partner to the repository.
-- Create Claude's GitHub machine account, `palimpsa-claude`, and its limited token (section 14.5).
+- Create the limited GitHub token for Claude's terminal on each founder's machine (section 14.5).
 
 **When the foundation plan reaches them** (Claude says when, with instructions):
 
