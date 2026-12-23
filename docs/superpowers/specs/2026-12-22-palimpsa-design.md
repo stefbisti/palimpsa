@@ -1,6 +1,6 @@
 # Palimpsa: design
 
-Status: draft for approval. Written 2026-12-22, revised after a builder review.
+Status: approved 2026-12-23. Written 2026-12-22, revised after three independent reviews. Later changes go through a pull request.
 
 This is the full design for Palimpsa version 1.0 and the outline of 1.1 and 1.2. Someone who has never been in the conversations should be able to plan and build from it.
 
@@ -135,12 +135,12 @@ Open notes are for quick sharing. Anyone can open one and type.
 
 ### 4.2 Accounts
 
-- Sign up with email, password and a username. Email must be verified before the space can publish anything.
+- Sign up with email, password and a username. The email must be verified before the first login (decided), so an unverified account never holds any writing.
 - **One account, one space.** The username is the address: `stefan.palimpsa.app`.
 - **Logging in (1.0):** email and password; passwords checked against known leaked passwords; email verification; password reset; optional two-factor login with an authenticator app (required for admins).
 - **Logging in (1.1):** passkeys and "Sign in with Google".
-- **Claude's call:** usernames can be changed in settings. The old name redirects to the new one and stays held for 6 months, so nobody can take it over and impersonate the old owner. Names of deleted accounts are held for 6 months too.
-- **Verifying email (security review).** A verification link completes only in the browser that signed up, or after entering the password, so nobody can pre-create an account in someone else's name. Unverified accounts are deleted after 3 days. Accepting invites and creating share links both need a verified email.
+- Usernames can't be changed in 1.0 (decided); the signup form says so. Names of deleted accounts are held for 6 months, so nobody can take one over and impersonate the old owner.
+- **Verifying email (security review).** A verification link completes only in the browser that signed up, or after entering the password, so nobody can pre-create an account in someone else's name. Unverified accounts are deleted after 3 days.
 - **Sessions (security review).** Every session ends after 90 days at most (12 hours for admins), on top of the 30-day inactivity limit. A password reset logs out every session (Better Auth's `revokeSessionsOnPasswordReset`) and never skips two-factor login. Exporting data, changing the email, changing two-factor settings and deleting the account all ask for the password again.
 - Signup is protected against bots with ALTCHA, a self-hosted proof-of-work check (no third-party tracking, no puzzles for humans).
 - **Multiple accounts (Claude's call).** One account per verified email address. Disposable email domains are refused, and signups are rate-limited per IP address. The terms forbid using several accounts to get around limits, and admins can suspend accounts that do. There's no phone verification: it adds friction and collects data we don't want. Storage is cheap, so the real risk of fake accounts is abuse, which moderation handles.
@@ -151,7 +151,7 @@ Usernames: 3 to 30 characters, `^[a-z0-9]+(-[a-z0-9]+)*$`.
 
 **Reserved** (can't be usernames or open-note names), starting list: `admin`, `api`, `app`, `assets`, `auth`, `blog`, `collab`, `copy`, `dashboard`, `docs`, `edit`, `help`, `legal`, `login`, `logout`, `mail`, `new`, `pricing`, `privacy`, `report`, `security`, `settings`, `signup`, `static`, `staging`, `status`, `support`, `terms`, `www`, `about`, `invite`, `trash`, `verify`, `forgot-password`, `reset-password`, plus every top-level route the app uses (section 4.19).
 
-**Blocked** (usernames only):
+**Blocked** (usernames and open-note names). Words match a whole part between hyphens, so `team` blocks `my-team` but not `steamed-buns`:
 
 - anything containing `palimpsa`, or within one character of it (`paIimpsa`, `palimsa`);
 - words that suggest staff or officialdom: `official`, `support`, `admin`, `help`, `team`, `staff`, `security`, `verify`, `billing`;
@@ -170,7 +170,7 @@ Lists live in code (`packages/shared`), with tests.
 - **Private Home** (decided). The owner can make Home private. A stranger opening `stefan.palimpsa.app/` then sees "This space is private", not "not found". This is the only exception to the identical "not found" rule (section 4.5): the space's existence is already public through its username. Public pages inside the space still open from their addresses.
 - An address with no space behind it, such as `nobody.palimpsa.app`, shows "Nobody has claimed this name yet", with a link to sign up.
 - **Claude's call:** limits are published on the help page, `palimpsa.app/help/limits` (section 4.14), never hidden.
-- **Renaming or moving** a page keeps its old address working: the old address redirects to the page's new address, until a new page takes the old address. A real page always wins.
+- **Renaming or moving** a page keeps its old address working: the old address redirects to the page's new address, until a new page takes the old address. Only someone who may see the page is redirected; everyone else gets the usual "not found", so a new name never leaks. A real page always wins.
 - **Search** within your own space (titles and text), using PostgreSQL full-text search. **Claude's call:** in 1.0, because a notes app without search fails as soon as it has 50 pages.
 - **Trash.** Deleted pages, with their children, go to the trash (`palimpsa.app/trash`) for 30 days and can be restored or deleted for good.
 
@@ -179,7 +179,7 @@ Lists live in code (`packages/shared`), with tests.
 | Address | What it is | Who uses it |
 | --- | --- | --- |
 | `stefan.palimpsa.app/work/meeting` | The **reading view**: fast, server-rendered HTML in the space's style. Never uses a login. Shows only pages that are public, or shared by link and opened with the link's key | Visitors, readers, search engines |
-| `palimpsa.app/@stefan/work/meeting` | The **app view**: the React app with the page tree and the live editor. Uses the login | The owner, invited people, link editors |
+| `palimpsa.app/@stefan/work/meeting` | The **app view**: the React app with the page tree and the live editor. Uses the login | The owner, invited people |
 
 The reading view has no app buttons, so readers see only the page (decided). In the app view, every page that has a reading view gets a "View page" button that opens it. The owner works in the app view and sees the whole tree there, with private pages marked by a lock. Invite emails link to the app view.
 
@@ -193,7 +193,7 @@ You don't need invites to share a page for reading: the secret link is enough, a
 | --- | --- | --- |
 | Private | Owner | Owner |
 | Invited | People invited by email, with an account | Invited people with the editor role |
-| Anyone with the link | Anyone holding the secret link, no account | People with the link and an account, if the owner turns on "link can edit" |
+| Anyone with the link | Anyone holding the secret link, no account | Invited people with the editor role |
 | Public | Anyone, no account; listed on the site | Invited people with the editor role |
 
 Rules:
@@ -202,20 +202,20 @@ Rules:
 - **The owner always has full access.**
 - **Secret links.** "Anyone with the link" pages need a random key in the link: `stefan.palimpsa.app/work/meeting?key=…` (at least 128 bits of randomness). Without the key, the page is "not found". The owner can reset the key, which breaks old links. Page addresses alone are guessable, so without the key the setting would be meaningless.
 - **Invites** go by email. Someone without an account gets an email that leads to signup, then to the page. Roles: viewer or editor. **An invite works only for an account with that verified email address**, so a forwarded invite link is useless to anyone else.
-- **What editors can do (Claude's call).** This applies to invited editors and to link editors:
+- **What editors can do (Claude's call).** Editors are always invited people; editing through a secret link comes later (decided):
 
 | Action | Editor | Owner |
 | --- | --- | --- |
 | Edit text, upload images (counted in the owner's storage) | Yes | Yes |
-| Create, rename, move and delete child pages inside the shared page | Yes, unless it would change who can see a page, or the subtree holds pages they can't edit | Yes |
-| See and restore old versions | Only versions made after they got access; link editors only if the owner allows | All |
+| Create, rename, move and delete child pages inside the shared page | No (later) | Yes |
+| See and restore old versions | Only versions made after they got access | All |
 | Delete, rename or move the shared page itself | No | Yes |
 | Change sharing, publish, invite or remove people, reset the link key | No | Yes |
 | Turn copying on or off | No | Yes |
 
 Viewers can read and copy (where copying is on), nothing else.
 
-- **Moves and sharing changes are checked (security review).** Before any move, the server works out who can see each affected page before and after. If that changes, only the owner may do it. When the owner changes sharing or moves a page, the app first lists every page that would become visible, and to whom.
+- **Moves and sharing changes are checked (security review).** In 1.0 only the owner can move pages or change sharing. Before either, the server works out who can see each affected page before and after, and the app lists every page that would become visible, and to whom.
 - **History never leaks old text.** Editors only see versions from after they got access, so text deleted before sharing stays private. Deleted text is also removed from the live document itself (Yjs garbage collection stays on), and copies are always built from the current content.
 - **"Not found" is identical** (with the single Private Home exception in section 4.4) for private, missing and keyless pages: same status code (404), same page, same response time as far as practical. Visitors never see private pages in menus, lists, feeds or sitemaps.
 - Change requests with owner approval: after 1.1.
@@ -245,7 +245,7 @@ Viewers can read and copy (where copying is on), nothing else.
 - Text is small: 100 MB holds about 300 images, or thousands of long text pages with their history. Version history is stored compressed (section 4.9), so it rarely matters.
 - Settings show a breakdown: text, history, images, trash. "Empty trash" frees its space at once.
 - **When a space is full,** new uploads and new pages stop with a clear message, and existing pages can still be edited. Nothing is deleted or hidden.
-- Images removed from a page stay restorable for 30 days, then they're deleted. Restoring a version older than that shows "image no longer available" in its place.
+- An image that no page in the space shows any more stays restorable for 30 days, then it's deleted. `collab` records which images a page shows on every save. Restoring a version older than that shows "image no longer available" in its place.
 - Images are stored in a private bucket and are never directly public (section 8.1).
 
 ### 4.9 Version history
@@ -294,7 +294,7 @@ Required by the EU Digital Services Act, and the biggest operational risk (secti
 ### 4.13 Account deletion and data export
 
 - **Export** from settings: a zip of all pages as Markdown files in their tree, with images. Built by the worker. The email only says it's ready and links to settings; downloading needs the login and the password again, and creates a link valid for 10 minutes. The file is deleted after 24 hours.
-- **Delete account:** confirmed with the password. The space goes offline immediately. Data is permanently deleted after 30 days (the grace period lets mistakes be undone). Once backups exist, deleted data also disappears from them within 40 days (section 11.9), which the privacy policy states.
+- **Delete account:** confirmed with the password. The space goes offline immediately. Data is permanently deleted after 30 days (the grace period lets mistakes be undone). Once backups exist, deleted data also disappears from them within 45 days (section 11.9), which the privacy policy states.
 
 ### 4.14 Published limits
 
@@ -350,7 +350,7 @@ Outline only: readers subscribe on a page with a dated list; new child pages are
 | `/@<username>` | Your space in the app view: page tree on the left, Home open in the editor |
 | `/@<username>/<path>` | A page in the app view, with its history panel and sharing dialog |
 | `/trash` | Your deleted pages, restorable for 30 days |
-| `/settings` | Account (email, password, two-factor, sessions), space (style, username), storage breakdown, export, delete account; from 1.1 also plan and domain |
+| `/settings` | Account (email, password, two-factor, sessions), space (style), storage breakdown, export, delete account; from 1.1 also plan and domain |
 | `/copy` | Confirms a "Copy to my space" and picks where the copy goes |
 | `/report` | Report form |
 | `/admin` | Admin area: reports, actions, log, stats, switches (admins only) |
@@ -378,7 +378,7 @@ Search is a box in the app view's sidebar, not a separate screen.
 | **1.0** (free) | Open notes, accounts, personal spaces, pages, sharing, reading view and app view, images, Copy to my space, version history, trash, search, live editing and live reading, RSS, abuse tools, legal pages, account deletion and export |
 | **1.1** (paid plan) | €5/month or €50/year: 10 GB and your own domain. Passkeys, Sign in with Google. A second, undeletable backup copy at another provider |
 | **1.2** | Emailing posts to subscribers |
-| Later | Change requests, PDFs and other files, more than one space, a second domain for user content (section 9.2) |
+| Later | Editing through a secret link, editors managing child pages, changing your username, page speed measured in visitors' browsers, login history in settings, change requests, PDFs and other files, more than one space, a second domain for user content (section 9.2) |
 
 Before 1.1 the founders need a legal business to sell through (section 17).
 
@@ -455,9 +455,9 @@ Main tables. Exact columns and indexes are for the builder.
 | --- | --- |
 | `user`, `session`, `account`, `verification`, `two_factor` | Managed by Better Auth (section 7.8) |
 | `profile` | Per user: username, role (`user` or `admin`), status (active, suspended, deleting), plan, storage used, space style, deletion date |
-| `username_hold` | Old usernames held for 6 months after a change, pointing at the new one |
+| `username_hold` | Usernames of deleted accounts, held for 6 months |
 | `open_note` | id (hidden, random, primary key), name (unique among notes that aren't deleted), live document state, derived Markdown and plain text, last real visit, created at, removed at |
-| `page` | id, owner, parent, slug, title, position among siblings, visibility (`inherit`, `private`, `invited`, `link`, `public`), link key, link can edit, copy allowed (`inherit`, on, off), list children by date, cover image, copied-from link, live document state, derived Markdown and plain text, search vector, created, updated, deleted at |
+| `page` | id, owner, parent, slug, title, position among siblings, visibility (`inherit`, `private`, `invited`, `link`, `public`), link key, copy allowed (`inherit`, on, off), list children by date, cover image, copied-from link, live document state, derived Markdown and plain text, search vector, created, updated, deleted at |
 | `page_member` | page, user, role (`viewer`, `editor`) |
 | `page_invite` | page, email, role, token hash, expiry |
 | `page_redirect` | owner, old path, page |
@@ -495,8 +495,8 @@ All access rules live in one module (`apps/server/src/modules/access/`) used by 
 - **Pages:** before connecting, the browser asks `app` for a token: signed, valid for 60 seconds, naming the page and the role (read or write). `collab` verifies the token, and read-only connections can't send changes.
 - If access changes while someone is connected (removed from a page, page made private, account suspended), `app` notifies `collab`, which disconnects them.
 - **Notifications can be lost, so `collab` also rechecks (security review).** Every connection is rechecked against the access module about once a minute, and all of them right after `collab` reconnects to the database. Rechecks cover logout, revoked sessions, role changes, key resets, moves, trash and changes on a parent page. Live reading connections are rechecked the same way. Each token is tied to one user, one session and one document.
-- **Every update is checked before anyone sees it.** `collab` applies each incoming change to a scratch copy and validates it against the document schema, including attributes such as link targets and image IDs. An invalid change is rejected and its sender disconnected, so one bad edit can never stop a document from saving.
-- **Browser copies** (y-indexeddb) are keyed by the document's hidden ID, never by its name or address. When `collab` reports that a document no longer exists, was removed, or the browser lost access, the browser deletes its copy (offering unsent writing back to its author, as in section 4.1). Logging out deletes all browser copies of space pages.
+- **Saving never depends on a perfect document.** Two valid edits made at the same moment can merge into something the schema doesn't allow, so rejecting such changes would trap an honest user's writing. `collab` refuses only malformed or oversized messages. It always saves the live document state, even if producing the Markdown fails. The editor and the renderer drop anything they don't know, and check link targets and image IDs themselves.
+- **Browser copies** (y-indexeddb) are keyed by the document's hidden ID, never by its name or address. When `collab` reports that a document no longer exists, was removed, or the browser lost access, the browser deletes its copy (offering unsent writing back to its author, as in section 4.1). Logging out deletes all browser copies of space pages; if one holds writing that never reached the server, logging out warns first and offers it. An expired or revoked session isn't a logout: copies with unsent writing stay hidden until the same user logs in again.
 
 ### 7.8 Libraries
 
@@ -611,7 +611,7 @@ Caddy is built as its own Go module so that the DNS plugin it needs (section 11.
 2. `app` checks login, write access to the page, the file's real type (by its bytes, not its name) and that the space has room. It stores the original under a temporary key in the bucket and queues a job.
 3. `worker` converts it with sharp (decompression-bomb limit on, metadata stripped), stores the result under the final key, deletes the original and marks the image ready. The editor shows a placeholder meanwhile, usually for a second or two.
 4. **An image belongs to one space.** A document may only refer to images uploaded into the same space; the renderer, copy, export, cover images and version restore all check every image ID against the access module and ignore anything else.
-5. To show an image, the app view uses `palimpsa.app/api/v1/images/<image-id>` and the reading view uses `/_img/<image-id>` on the page's own host. Both go to `app`, which checks the reader may see the page.
+5. To show an image, the app view uses `palimpsa.app/api/v1/images/<image-id>` and the reading view uses `/_img/<image-id>` on the page's own host. Both go to `app`, which checks that the reader may see a page that currently shows the image.
    - **Images on public pages:** `app` streams the image from the bucket with `Cache-Control: public, max-age=86400`, so browsers and link-preview crawlers can keep it.
    - **All other images:** `app` redirects to a presigned bucket link valid for 10 minutes, with `Cache-Control: private, no-store`.
    - **Pages opened with a link key:** the reading view has no cookies, so image and live-reading addresses on those pages carry a short-lived signed token tied to that page (and image). The link key itself never appears in them.
@@ -621,7 +621,7 @@ Caddy is built as its own Go module so that the DNS plugin it needs (section 11.
 
 - One private bucket per environment (`palimpsa-images-prod`, `palimpsa-images-staging`), no public access at all.
 - Credentials can only reach that bucket. Hetzner's S3 keys reach every bucket in their project, so each environment has its own Hetzner project (section 11.2), and bucket policies restrict keys further where Hetzner supports them.
-- **Builder:** check whether Hetzner Object Storage encrypts data at rest. The privacy policy must say exactly what's true.
+- Hetzner Object Storage doesn't encrypt data at rest by default (checked December 2026). The privacy policy must say exactly that. Backups are encrypted by pgBackRest.
 
 
 ## 9. Security
@@ -673,7 +673,7 @@ Moving user content to a second domain is planned for a later version.
 ### 9.5 Servers
 
 - Hetzner Cloud firewall: only TCP ports 80 and 443 and the WireGuard UDP port open to the internet. **No public SSH:** administration and deploys go through a WireGuard tunnel (decided: open source, built into Linux, no outside company involved). Each founder and the deploy workflow has its own WireGuard key, separate for staging and production; Ansible manages the server side. SSH keys for server logins live in the Mac's Secure Enclave (with Secretive, open source), so they can't be copied off the laptop and every use needs Touch ID. WireGuard doesn't answer packets without a valid key, so scanners can't even see it.
-- Containers can't reach the cloud metadata address, and outgoing traffic is limited to the services each one needs (bucket, Brevo, Sentry).
+- Containers can't reach the cloud metadata address, and `web` and `collab` have no internet access at all. The others can only make HTTPS connections out (decided). Limiting them to named services (bucket, Brevo, Sentry) needs a filtering proxy, decided in the hardening plan.
 - Ansible applies dev-sec OS and SSH hardening, automatic security updates with a nightly reboot window, Docker from Docker's own repository, and log rotation.
 - PostgreSQL data on a separate Hetzner volume, so it survives rebuilding the server. Not encrypted at the disk level (Claude's call): the key would have to sit on the same server, which protects very little. Backups are encrypted. The privacy policy states exactly this.
 
@@ -681,7 +681,7 @@ Moving user content to a second domain is planned for a later version.
 
 - **No secrets in the repository, ever.** gitleaks runs in CI and as a pre-commit hook; GitHub push protection is on.
 - Production and staging secrets live in GitHub environment secrets. The deploy writes them to root-only files on the server, mounted as Docker secrets.
-- **Environments are tied to branches (security review):** `staging` and `infra-staging` accept only `dev`; `production` and `infra-production` accept only `main` and `v*` tags. A pushed branch, or a pull request, can't get their secrets. `production` and `infra-production` require a founder's approval, with "prevent self-review" on (whoever started the run can't approve it) and no admin bypass.
+- **Environments are tied to branches (security review):** `staging` accepts only `dev` and `main` (hotfix images are built from `main`, section 12.1); `infra-staging` accepts only `dev`; `restore-test`, used by the monthly restore test, accepts only `main`; `production` and `infra-production` accept only `main` and `v*` tags. A pushed branch, or a pull request, can't get their secrets. `production` and `infra-production` require a founder's approval, with "prevent self-review" on (whoever started the run can't approve it) and no admin bypass.
 - OpenTofu state is stored in a private bucket and encrypted with OpenTofu's built-in state encryption.
 - **Second copy (break glass)** (decided: no shared password manager). Every secret that exists only in GitHub or on a server also lives in **both founders' own password managers**: the OpenTofu state passphrase, backup encryption keys, and recovery codes for GitHub, Hetzner, Porkbun and Brevo. If one founder is unreachable, the other can still get in. Claude has no access to them.
 - Claude never has access to production or staging secrets (section 14.4).
@@ -714,7 +714,7 @@ Moving user content to a second domain is planned for a later version.
 
 **Supply chain**
 
-- pnpm doesn't run dependencies' install scripts unless a package is explicitly allowed (`onlyBuiltDependencies`).
+- pnpm doesn't run dependencies' install scripts unless a package is explicitly allowed (`allowBuilds`).
 - New package versions are installed only after they've been public for a few days (pnpm's `minimumReleaseAge`), which avoids most hijacked-package attacks.
 
 **Logins and accounts**
@@ -723,7 +723,7 @@ Moving user content to a second domain is planned for a later version.
 - Changing the email or password needs the current password; the old email is notified; a password change logs out every other session.
 - Login, signup and password reset give the same answer whether or not an email is registered.
 - Redirects after login only go to addresses on `palimpsa.app`.
-- Security events (logins, failed logins, password and two-factor changes, new sessions) are kept in an audit log the user can see in settings.
+- Security events (logins, failed logins, password and two-factor changes, new sessions) are kept in an audit log on the server. Showing it to users in settings comes later.
 
 **Secret links**
 
@@ -734,7 +734,7 @@ Moving user content to a second domain is planned for a later version.
 
 - `collab` accepts websocket connections only from `palimpsa.app` (Origin check), limits message size and connections per IP address, and caps memory per document.
 - Display names in live editing come from the server, never the browser, so nobody can pose as another user. Anonymous names are visibly marked as guests.
-- `collab` checks every saved document against the document schema; the reading view's renderer ignores anything it doesn't know. A modified browser can't inject markup.
+- The editor and the reading view's renderer ignore anything outside the document schema and refuse unsafe link targets and image IDs (section 7.7). A modified browser can't inject markup.
 
 **Browser defences**
 
@@ -778,9 +778,9 @@ Local and staging run the same Compose file as production, with small override f
 | Project | Holds |
 | --- | --- |
 | `palimpsa-prod` | production server, firewall, PostgreSQL volume, image bucket |
-| `palimpsa-staging` | staging server, firewall, staging image bucket, the `staging.palimpsa.app` DNS zone |
-| `palimpsa-dns` | only the `palimpsa.app` DNS zone, so Caddy's certificate token can't touch servers or buckets |
-| `palimpsa-backup` | the backup bucket (different location, Object Lock on), the OpenTofu state bucket (encrypted), and the temporary server for the monthly restore test. The app's image key can't reach it |
+| `palimpsa-staging` | staging server, firewall, staging image bucket, staging's OpenTofu state bucket (encrypted) |
+| `palimpsa-dns` | the `palimpsa.app` DNS zone, so Caddy's certificate token can't touch servers or buckets. Also issues the narrow backup S3 keys, which start with access to nothing because the project has no buckets |
+| `palimpsa-backup` | the backup bucket (different location, Object Lock on), production's OpenTofu state bucket (encrypted), and the temporary server for the monthly restore test. The app's image key can't reach it |
 
 - **Production:** a new Hetzner Cloud server in an EU location, about 4 vCPUs and 8 GB RAM to start.
 - **Staging:** the smallest server type that runs the stack.
@@ -802,8 +802,9 @@ Merging into `dev` never changes production.
 ### 11.4 DNS and certificates
 
 - **Claude's call:** move DNS from Porkbun to Hetzner DNS, managed by OpenTofu. The domain stays registered at Porkbun.
-- Records: `palimpsa.app` and `*.palimpsa.app` to production; `staging.palimpsa.app` delegated to its own zone in `palimpsa-staging`, so staging's token can't change production DNS; `www`; mail records for Porkbun email forwarding (so `contact@palimpsa.app` keeps working); Brevo's DKIM records; SPF; DMARC; CAA allowing only Let's Encrypt.
+- Records: `palimpsa.app` and `*.palimpsa.app` to production; `staging.palimpsa.app` and `*.staging.palimpsa.app` to the staging server; `www`; mail records for Porkbun email forwarding (so `contact@palimpsa.app` keeps working); Brevo's DKIM records; SPF; DMARC; CAA allowing only Let's Encrypt.
 - `caddy` gets one wildcard certificate for `*.palimpsa.app` through a DNS challenge, using the Hetzner DNS plugin and the `palimpsa-dns` token. That's why Caddy is a custom build (section 7.9).
+- Staging holds no DNS token, so it can't change production DNS. (Hetzner doesn't allow a separate zone for a subdomain.) It gets ordinary certificates for `staging.palimpsa.app` and a few fixed test names.
 - (1.1) Custom domains use Caddy's on-demand certificates, guarded by `app`'s domain check.
 
 ### 11.5 Email
@@ -827,10 +828,10 @@ GitHub Container Registry, public images (the repo is public): `ghcr.io/stefbist
 ### 11.8 Monitoring and alerts
 
 - **Uptime:** an external uptime service (**Claude's call:** UptimeRobot, free plan) checks `palimpsa.app`, a reading page, the `collab` health endpoint and staging every 5 minutes, and emails both founders.
-- **Errors:** Sentry, EU region, frontend and backend, with personal data scrubbed.
-- **Logs:** JSON logs from every service, rotated by Docker, kept 14 days.
-- **Health job:** `worker` checks disk space, backup age and job backlog every 15 minutes and emails the founders on problems.
-- **Stats page** in the admin area (**Claude's call**): accounts, signups per day, active spaces, open notes created, pages, public pages, storage used (database and bucket), reports, and from 1.1 paying users and revenue. Page speed comes from both views: browsers report load times (Core Web Vitals) to `app`, anonymously and without cookies, stored only as daily totals per screen. Server CPU, memory, disk and traffic come from Hetzner's own graphs in its console. A full metrics stack (Prometheus and Grafana) is a later option if this stops being enough.
+- **Errors:** Sentry, EU region, for the frontend, `app` and `worker`, with personal data scrubbed. `collab` has no internet access, so it records failed saves in PostgreSQL and the health job emails the founders.
+- **Logs:** JSON logs from every service, kept 14 days by the server's journal.
+- **Health job:** `worker` checks disk space, backup age, job backlog and failed saves every 15 minutes and emails the founders on problems.
+- **Stats page** in the admin area (**Claude's call**): accounts, signups per day, active spaces, open notes created, pages, public pages, storage used (database and bucket), reports, and from 1.1 paying users and revenue. Page speed isn't collected from visitors; a test checks the 1-second target (section 4.11) before each release. Server CPU, memory, disk and traffic come from Hetzner's own graphs in its console. A full metrics stack (Prometheus and Grafana) is a later option if this stops being enough.
 - **Safe Browsing:** Google Search Console alerts (section 9.2).
 
 ### 11.9 Backups
@@ -839,8 +840,8 @@ Losing users' data is the one unforgivable failure.
 
 - **1.0 (decided):** pgBackRest, continuous archiving of every change plus a full backup weekly and incremental daily, to the backup bucket in its own Hetzner project (`palimpsa-backup`) in a **different location**, encrypted. **Object Lock** keeps every backup undeletable for 40 days, so even a stolen backup key can't erase them (security review; **Builder:** confirm pgBackRest works with Object Lock, else use WAL-G). Any moment in the last 30 days can be restored. Images copied nightly to the backup bucket, kept 30 days after deletion.
 - **1.1:** a second, undeletable copy at another provider in the EU, so even a closed Hetzner account can't destroy every copy.
-- **Restore test:** every month, a workflow creates a temporary server in `palimpsa-backup`, restores the latest production backup there with a read-only backup key, checks it, and deletes the server. User data never leaves Hetzner and never touches GitHub; only "pass" or "fail" is reported back, and emailed to the founders. Restore steps in `docs/operations/restore.md`.
-- Keeping 30 days of restore points with weekly full backups means some data stays up to about 37 days. Deleted accounts disappear from backups within 40 days, as the privacy policy states.
+- **Restore test:** every month, a workflow creates a temporary server in `palimpsa-backup`, restores the latest production backup there with a read-only backup key, checks it, and deletes the server. User data never leaves Hetzner and never touches GitHub; only "pass" or "fail" is reported back, as a GitHub issue assigned to both founders, which GitHub emails to them. Restore steps in `docs/operations/restore.md`.
+- Keeping 30 days of restore points with weekly full backups means some data stays up to about 37 days. Object Lock keeps files 40 days, and clean-up runs after that. Deleted accounts disappear from backups within 45 days, as the privacy policy states.
 
 
 ## 12. Git and workflow
@@ -850,6 +851,8 @@ Losing users' data is the one unforgivable failure.
 - `main` holds the released app. Every change to it is a release.
 - `dev` collects finished work. It's GitHub's **default branch**, so pull requests target it by default and "Closes #42" closes issues on merge.
 - One branch per issue, off `dev`: `feat/42-open-notes`, `fix/57-login-redirect`, `chore/…`, `docs/…`.
+- **Working in parallel:** one founder per issue, and issues worked on at the same time touch different folders where possible. Start every branch from the latest `dev`. Before the first push, rebase on `dev`. After that, merge `dev` into the branch instead, because a rebase would need a force push. Whoever merges second fixes the conflicts. Never hand-edit a conflict in `pnpm-lock.yaml` or a generated migration: take `dev`'s version and generate yours again.
+- **Specs and plans** go through a `docs/…` branch and a pull request into `dev`, like code. The only exception is the first spec and plan, committed to `main` before `dev` existed.
 - **Atomic commits** with Conventional Commit messages: `feat: add random note names`. Each commit builds and passes tests on its own.
 - Feature branches merge into `dev` with **a merge commit**. This keeps every atomic commit and its signature (GitHub's rebase-and-merge drops signatures), and lets `main` merge back into `dev`.
 - **Urgent fixes:** branch `hotfix/…` from `main` and open a pull request into `main`. After it's reviewed and merged, CI builds the images **from `main`**, deploys them to staging for a check, and the patch release (`v1.0.1`) deploys those same images to production. Nothing built from an unmerged branch ever reaches production. Then a pull request merges `main` back into `dev`.
@@ -867,7 +870,7 @@ Losing users' data is the one unforgivable failure.
 
 ### 12.3 Issues and reviews
 
-- Work is planned as GitHub issues, with templates for features and bugs, labels (`feature`, `bug`, `security`, `infra`, `docs`, plus `1.0`, `1.1`) and a GitHub project board.
+- Work is planned as GitHub issues, with templates for features and bugs, labels (`feature`, `bug`, `security`, `infra`, `docs`, `founder` for work Claude can't do, plus `1.0`, `1.1`) and a GitHub project board.
 - Each issue is assigned to one founder, who works on it with Claude. Claude opens the pull request with the `gh` command; opening one needs no confirmation.
 - **The other founder reviews and approves.** Nobody approves their own pull request.
 - Claude's automatic code review runs on every pull request.
@@ -888,7 +891,7 @@ On every pull request, all must pass:
 | Images | Trivy (built images) |
 | Workflows | actionlint, zizmor |
 | Caddy module | govulncheck |
-| Infrastructure (when changed) | `tofu fmt`, `tofu validate`, `tofu plan` posted on the pull request; `ansible-lint` |
+| Infrastructure (when changed) | `tofu fmt`, `tofu validate`, `tofu test`; `ansible-lint`. No `tofu plan` (section 11.3) |
 | Commit messages | Conventional Commits check |
 
 
@@ -948,7 +951,7 @@ Written rules and command filters aren't enough: a hidden instruction in an issu
 
 **From the start (decided):**
 
-- **Claude works with a limited token, not the founder's full login** (decided: no separate machine account). Each founder's terminal is logged in to GitHub with a fine-grained token of their own account, limited to this repository: contents, issues and pull requests (read and write), Actions and commit statuses (read). It has no administration or workflow rights, so Claude can push branches and open pull requests but can't change settings or branch rules, approve deploys or edit `.github/workflows/` (founders push workflow changes from the browser or with their full login after review). Pull requests opened this way carry the founder's name, so GitHub itself stops that founder from approving them and the other founder approves. The token expires every 90 days.
+- **Claude works with a limited token, not the founder's full login** (decided: no separate machine account). Each founder's terminal is logged in to GitHub with a fine-grained token of their own account, limited to this repository: contents, issues and pull requests (read and write), Actions and commit statuses (read). It has no administration or workflow rights, so Claude can push branches and open pull requests but can't change settings or branch rules, approve production deploys or edit `.github/workflows/` (founders push workflow changes from the browser or with their full login after review). Pull requests opened this way carry the founder's name, so GitHub itself stops that founder from approving them and the other founder approves. **What the token can't prevent:** GitHub would let it approve or merge the *other* founder's pull request. Only the deny rules and the hook below stop that, so the founder who approves a production deploy in the browser is the real gate, and checks what is being released. The token expires every 90 days. **The second founder's token differs** (decided): fine-grained tokens can't reach a repository owned by another personal account, so it's a classic token with only the `public_repo` scope, never `repo`. It has no admin or workflow rights here, but it reaches that founder's other public repositories.
 - **The founders' full GitHub logins stay out of Claude's terminal.** Admin work (settings, approvals, tags, deploy approvals) happens in the browser.
 - **Claude Code's deny rules live in a managed settings file** owned by the system administrator (on macOS `/Library/Application Support/ClaudeCode/managed-settings.json`, on Windows `C:\Program Files\ClaudeCode\managed-settings.json`), which Claude can't edit. A hook blocks the same commands as a second layer.
 - **Founders' own access needs a fingerprint or face** (decided: no separate USB security keys): GitHub logins use passkeys; server SSH keys are kept in the computer's secure chip (Secure Enclave on the Mac, Windows Hello on Windows), so they can't be copied and need Touch ID or Windows Hello for every use.
@@ -979,7 +982,6 @@ Whenever a founder corrects one of Claude's decisions, the lesson becomes a writ
 - Visual design of every screen, made with the `impeccable` skill, within section 4.11.
 - The exact server types, within section 11.2.
 - The order of work, in the build plan. Suggested: foundation first (repo, `CLAUDE.md`, `pnpm check`, CI, Compose, OpenTofu, Ansible, staging, deploys, backups), then open notes, then accounts and spaces, then sharing and the reading view, then images, history and copy, then moderation and legal pages, then hardening and release.
-- Verify whether Hetzner Object Storage encrypts data at rest (section 8.1), and pick the exact server types (section 11.2).
 
 
 ## 17. Founders' to-do list (not code)
@@ -1020,7 +1022,7 @@ Estimates from the research and Claude's checks (December 2026). Check each pric
 | GitHub | Code, CI, registry, CodeQL | free | 1.0 | Free because the repository is public; private would cost money (CodeQL, deploy approvals, Actions minutes) |
 | Claude automatic code review | Review on every pull request | depends on the founders' Claude plan or API usage | 1.0 | Check how it's billed before turning it on |
 | Google Search Console | Phishing-block alerts | free | 1.0 | |
-| Extra Hetzner Object Storage project | Undeletable backups in `palimpsa-backup` | possibly a second base fee, about €6.50/month | 1.0 | **Builder:** check whether Hetzner charges the base fee per project |
+| Extra Hetzner Object Storage project | Undeletable backups in `palimpsa-backup` | no second base fee: Hetzner charges it per account | 1.0 | |
 | Second backup provider | Undeletable off-site copy | about €5–10/month | 1.1 | |
 | Stripe Managed Payments | Taking payments, VAT | about 5.7% + €0.25 per payment | 1.1 | |
 | Lawyer, business setup | Terms check, legal entity | one-off, not estimated | before 1.1 | |
