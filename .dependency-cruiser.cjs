@@ -2,6 +2,14 @@
 module.exports = {
   forbidden: [
     {
+      name: "not-to-unresolvable",
+      comment:
+        "An import this check can't follow would slip past every rule below.",
+      severity: "error",
+      from: {},
+      to: { couldNotResolve: true },
+    },
+    {
       name: "no-circular",
       comment:
         "Files that import each other in a circle can't be understood or changed one at a time.",
