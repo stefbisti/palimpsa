@@ -270,7 +270,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 - [ ] **Step 9: Commit** as `docs: add project rules and repository files` and `chore: block forbidden commands for Claude`.
 
-- [ ] **Step 10: FOUNDER (each, on their own machine).** Read the managed settings file, then:
+- [ ] **Step 10: FOUNDER (each, on their own machine). Postponed to Task 14 on 2026-12-24,** because the file limits Claude in every project on the computer. Until then, the hook is the only layer. Read the managed settings file, then:
 
   ```bash
   sudo mkdir -p "/Library/Application Support/ClaudeCode"
@@ -713,6 +713,8 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 Do this together, in one sitting. **Never paste a secret into Claude, a chat or an issue.** Values go straight from the provider's page into GitHub, and those marked 🔑 also into both password managers.
 
 - [x] **Step 1: Test the subdomain zone.** Done: Hetzner refused it. Keep the project `palimpsa-staging`. Don't add `palimpsa.app` to it.
+
+- [ ] **Before anything else: each founder installs the managed settings file** (README, "Lock Claude's limits"), postponed from Task 3. No server or secret is created before `/status` shows it on both machines.
 
 - [ ] **Step 2: Create the other projects:** `palimpsa-prod`, `palimpsa-dns`, `palimpsa-backup`. Save Hetzner's recovery codes 🔑. While you're there, start creating a server in `palimpsa-staging` to see whether `cx23` and `cx33` can be ordered in Nuremberg or Falkenstein, then cancel. Answer DECIDE row 2.
 

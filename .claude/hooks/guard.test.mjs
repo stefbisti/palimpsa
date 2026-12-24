@@ -252,6 +252,9 @@ test("hook: input it can't read is blocked, not let through", () => {
   assert.equal(runHook("{}").status, 2);
 });
 
+const project = JSON.parse(
+  readFileSync(new URL("../settings.json", import.meta.url), "utf8"),
+);
 const managed = JSON.parse(
   readFileSync(
     new URL(
@@ -291,15 +294,14 @@ for (const tool of ["Bash", "PowerShell"]) {
   }
 }
 
-for (const tool of ["Bash", "PowerShell"])
-  for (const c of ["gh pr merge 4 --squash", "gh issue delete 5 --yes"])
-    test(`managed settings ask first in ${tool}: ${c}`, () => {
-      const rules = managed.permissions.ask ?? [];
-      assert.ok(
-        rules.some(
-          (r) =>
-            r.startsWith(`${tool}(`) &&
-            matches(r.slice(tool.length + 1, -1), c),
-        ),
-      );
-    });
+for (const [name, settings] of Object.entries({ project, managed }))
+  for (const tool of ["Bash", "PowerShell"])
+    for (const c of ["gh pr merge 4 --squash", "gh issue delete 5 --yes"])
+      test(`${name} settings ask first in ${tool}: ${c}`, () =>
+        assert.ok(
+          settings.permissions.ask.some(
+            (r) =>
+              r.startsWith(`${tool}(`) &&
+              matches(r.slice(tool.length + 1, -1), c),
+          ),
+        ));

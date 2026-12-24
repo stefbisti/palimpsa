@@ -16,7 +16,12 @@
       "Bash(tofu fmt *)",
       "Bash(tofu validate *)"
     ],
-    "ask": ["Bash(gh pr merge *)", "PowerShell(gh pr merge *)"]
+    "ask": [
+      "Bash(gh pr merge *)",
+      "Bash(gh issue delete *)",
+      "PowerShell(gh pr merge *)",
+      "PowerShell(gh issue delete *)"
+    ]
   },
   "hooks": {
     "PreToolUse": [

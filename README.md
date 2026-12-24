@@ -65,8 +65,15 @@ Copy the printed line to GitHub → Settings → SSH and GPG keys → New SSH ke
 
 1. Install it: `brew install --cask claude-code` on a Mac, `winget install --exact --id Anthropic.ClaudeCode` on Windows. `claude --version` must show 2.1.295 or later: older versions let commands through when the guard can't run.
 2. Give it a limited GitHub token, never your full login: [foundation plan](docs/superpowers/plans/2026-12-23-foundation.md), Task 1, Step 6. The two founders' tokens differ.
-3. Read [claude-managed-settings.json](docs/operations/claude-managed-settings.json). It stops Claude from running forbidden commands, and Claude can't edit it once it's installed. It applies to **every** project on your computer: nowhere can Claude push to `main` or `dev`, use `ssh`, publish releases, write through `gh api`, run Ansible or `tofu apply`, or read `.env` files.
-4. Install it, from the `palimpsa` folder.
+3. Always start Claude Code in the `palimpsa` folder itself. In a subfolder such as `apps/web`, it doesn't load the project's guard, which refuses forbidden commands.
+4. Ask Claude to run `gh secret list`. It must be refused.
+
+### 5. Lock Claude's limits (founders, before Task 14)
+
+**Not needed yet.** Until real servers and secrets exist, the project's guard is enough. This step repeats its limits in a file Claude can't edit.
+
+1. Read [claude-managed-settings.json](docs/operations/claude-managed-settings.json). It applies to **every** project on your computer: nowhere can Claude push to `main` or `dev`, use `ssh`, publish releases, write through `gh api`, run Ansible or `tofu apply`, or read `.env` files.
+2. Install it, from the `palimpsa` folder.
 
    **Mac**, in Terminal:
 
@@ -84,12 +91,9 @@ Copy the printed line to GitHub → Settings → SSH and GPG keys → New SSH ke
    Copy-Item docs\operations\claude-managed-settings.json "C:\Program Files\ClaudeCode\managed-settings.json"
    ```
 
-5. Restart Claude Code and run `/status`. The **Setting sources** line must include `Enterprise managed settings (file)`. If it doesn't, the file is in the wrong place.
-6. Ask Claude to run `gh secret list`. It must be refused.
+3. Restart Claude Code and run `/status`. The **Setting sources** line must include `Enterprise managed settings (file)`. If it doesn't, the file is in the wrong place.
 
-Always start Claude Code in the `palimpsa` folder itself. In a subfolder such as `apps/web`, it doesn't load the project's guard.
-
-Repeat steps 4 and 5 whenever that file changes.
+Repeat steps 2 and 3 whenever that file changes.
 
 ## Every day
 
