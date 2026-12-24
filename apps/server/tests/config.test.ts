@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { loadConfig } from "../src/platform/config.js";
+import { loadConfig, loadMigrationPasswords } from "../src/platform/config.js";
 
 const folder = mkdtempSync(join(tmpdir(), "palimpsa-config-"));
 afterAll(() => {
@@ -22,6 +22,8 @@ test("fills in defaults outside production", () => {
     APP_VERSION: "dev",
     PORT: 3000,
     LOG_LEVEL: "info",
+    DATABASE_PORT: 5432,
+    DATABASE_NAME: "palimpsa",
   });
 });
 
@@ -83,3 +85,20 @@ test.each(["https://palimpsa.app", "palimpsa.app/", "Palimpsa.app", "*.app"])(
     );
   },
 );
+
+test("migrations need every password, each from a value or a file", () => {
+  const env = {
+    DATABASE_ADMIN_PASSWORD: "a",
+    DB_APP_PASSWORD_FILE: secretFile("b\n"),
+    DB_COLLAB_PASSWORD: "c",
+    DB_WORKER_PASSWORD: "d",
+    DB_MIGRATE_PASSWORD: "e",
+  };
+  expect(loadMigrationPasswords(env)).toEqual({
+    admin: "a",
+    users: { app: "b", collab: "c", worker: "d", migrate: "e" },
+  });
+  expect(() =>
+    loadMigrationPasswords({ ...env, DB_WORKER_PASSWORD: "" }),
+  ).toThrow("DB_WORKER_PASSWORD");
+});

@@ -10,7 +10,7 @@ Palimpsa will be a web app for writing and sharing, at `palimpsa.app`. It's bein
 
 ## Set up
 
-You need Git, Node 26 (26.13 or later), pnpm, gitleaks and the GitHub CLI.
+You need Git, Node 26 (26.13 or later), pnpm, gitleaks, the GitHub CLI and Docker.
 
 ### 1. Install the tools
 
@@ -18,6 +18,7 @@ You need Git, Node 26 (26.13 or later), pnpm, gitleaks and the GitHub CLI.
 
 ```bash
 brew install git node pnpm gitleaks gh
+brew install --cask docker-desktop
 ```
 
 **Windows**, in PowerShell:
@@ -28,9 +29,12 @@ winget install --exact --id OpenJS.NodeJS.LTS
 winget install --exact --id pnpm.pnpm
 winget install --exact --id Gitleaks.Gitleaks
 winget install --exact --id GitHub.cli
+winget install --exact --id Docker.DockerDesktop
 ```
 
 Then close PowerShell and open **Git Bash** from the Start menu. It came with Git, and every command below works in it as on a Mac.
+
+On both, open Docker Desktop once and finish its setup. It must be running whenever you run the tests, because they start a real PostgreSQL.
 
 ### 2. Get the code
 

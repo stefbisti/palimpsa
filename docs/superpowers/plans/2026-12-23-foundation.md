@@ -343,7 +343,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - Config fields: `DATABASE_HOST`, `DATABASE_NAME` (`palimpsa`), `DATABASE_USER` and `DATABASE_PASSWORD`, passed to the driver as separate fields, never joined into a URL. `migrate.ts` also reads `DATABASE_ADMIN_PASSWORD`, `DB_APP_PASSWORD`, `DB_COLLAB_PASSWORD`, `DB_WORKER_PASSWORD` and `DB_MIGRATE_PASSWORD`. On servers, each password comes from its secret file through `_FILE`.
   - `startTestDatabase(): Promise<{ connectionFor(role: string): DbConnection; stop(): Promise<void> }>`, using the Testcontainers image `postgres:18.7-trixie`, with migrations applied.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - "running migrations twice changes nothing";
   - "palimpsa_app can read and write `setting`" and "can't create a table" (SQLSTATE `42501`);
   - "palimpsa_collab can read `setting` and can't write it";
@@ -351,15 +351,15 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - "no service user is a superuser, can create roles or can create databases";
   - "palimpsa_app can add a pg-boss job but can't change the pg-boss schema".
 
-- [ ] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 2: Run them.** Expected: FAIL.
 
-- [ ] **Step 3: Implement.** `migrate.ts` runs in this order: create or update the four users as admin; connect as `palimpsa_migrate`; run Drizzle migrations; install pg-boss's schema and create its queues; grant rights. Grants live in `roles.ts` and run every time. Follow pg-boss's own "Runtime roles" document for its grants. Revoke `CREATE` on `public` from everyone. Passwords go into SQL through `format('%L')`, never string joining.
+- [x] **Step 3: Implement.** `migrate.ts` runs in this order: create or update the four users as admin; connect as `palimpsa_migrate`; run Drizzle migrations; install pg-boss's schema and create its queues; grant rights. Grants live in `roles.ts` and run every time. Follow pg-boss's own "Runtime roles" document for its grants. Revoke `CREATE` on `public` from everyone. Passwords go into SQL through `format('%L')`, never string joining.
 
-- [ ] **Step 4: Run them again.** Expected: PASS. Then `pnpm check`.
+- [x] **Step 4: Run them again.** Expected: PASS. Then `pnpm check`.
 
-- [ ] **Step 5: Write the skill `new-migration`:** edit `schema.ts`, run `pnpm --filter server db:generate --name <what>`, read the SQL, add grants for each user that needs them, add a role test. Include the forward-only rule: add first, remove one release later, never edit a merged migration.
+- [x] **Step 5: Write the skill `new-migration`:** edit `schema.ts`, run `pnpm --filter server db:generate --name <what>`, read the SQL, add grants for each user that needs them, add a role test. Include the forward-only rule: add first, remove one release later, never edit a merged migration.
 
-- [ ] **Step 6: Commit** as `feat: add database schema, users and migrations` and `docs: add new-migration skill`.
+- [x] **Step 6: Commit** as `feat: add database schema, users and migrations` and `docs: add new-migration skill`.
 
 ---
 
