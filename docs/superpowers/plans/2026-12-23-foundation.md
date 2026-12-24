@@ -1061,3 +1061,8 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
 | Reading view, its own security policy, uptime check on a reading page | 4 |
 | Local S3 store that replaces MinIO, bucket access from `app`, removing `ALLOW_EMPTY` | 5 |
 | Admin stats page, `abuse.md`, legal pages, privacy wording (finding 10, and no encryption at rest), `security.txt`, limiting outgoing traffic by name | 6 |
+
+Notes from Task 4 (#25) for these plans:
+
+- **Plan 2:** on shutdown, `platform/shutdown.ts` cuts every connection without an open request, websockets included. `collab`'s `close` must first save the documents and end its websockets, before the first sweep after 100 ms, or change how the sweep treats them.
+- **Plan 4:** `platform/http.ts` answers every host except the main one with a plain 404. The reading view must open this up for `<username>.palimpsa.app`, and only for its own routes: the API stays a 404 there.
