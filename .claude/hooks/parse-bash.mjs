@@ -1,7 +1,8 @@
 /**
  * Splits a Bash command line into simple commands, including those inside $(...) and backticks.
  * `input` is the text a command gets from a here-document or here-string.
- * A \0 in a word marks where a command's output would go.
+ * A \0 in a word marks where a command's output would go. Two in a row, each on its own, stand
+ * for any number of words.
  *
  * @returns {{ words: string[], input: string }[]}
  */
@@ -21,8 +22,11 @@ export function parseBash(text) {
 
     const endWord = () => {
       if (word === null) return;
-      if (redirect === null) current.words.push(word);
-      else if (redirect.startsWith("<<<")) current.input += word;
+      if (redirect === null) {
+        current.words.push(word);
+        // Without quotes, the output can become several words.
+        if (word === "\0" && !quoted) current.words.push(word);
+      } else if (redirect.startsWith("<<<")) current.input += word;
       else if (redirect.startsWith("<<"))
         heredocs.push({ command: current, delimiter: word, quoted });
       word = null;

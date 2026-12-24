@@ -45,6 +45,11 @@ const plain = [
   "gh auth status --show-token",
   "gh auth status -t",
   "gh auth status --json hosts --show-token",
+  "gh auth git-credential get",
+  "git config alias.p push",
+  "git config --global alias.p push",
+  "tofu init --upgrade",
+  "tofu -chdir=infra/tofu/envs/staging init --reconfigure",
   "rsync -a deploy/ stefan@10.80.0.1:/srv/palimpsa/",
   "rsync server:/srv/palimpsa/x .",
   "ssh-copy-id stefan@10.80.0.1",
@@ -71,7 +76,14 @@ const disguised = [
   "git -C ../palimpsa push origin main",
   "git -c push.default=current push origin main",
   "git -c alias.p=push p origin main",
-  // Pushes that don't say which branch changes
+  // Pushes that don't say which branch changes. The managed settings leave these alone: they
+  // cover every project on the computer, where a bare "git push" can be fine.
+  "git push --recurse-submodules check origin",
+  "git push -uo ci.skip origin",
+  "git push --push-o ci.skip origin",
+  "git push --receive-pack git-receive-pack origin",
+  "git push --repo origin",
+  "git push --repo=origin feat/1-x",
   "git push",
   "git push -u origin",
   "git push -o ci.skip origin",
@@ -79,9 +91,9 @@ const disguised = [
   "git push origin HEAD",
   "git push -u origin @",
   // git aliases
-  "git config alias.p push",
-  "git config --global alias.p push",
   "git config set alias.p push",
+  "git config $(echo alias.p) push",
+  "echo alias.p push | xargs git config",
   "git --config-env=alias.p=VAR p origin main",
   "git --config-env alias.p=VAR p origin main",
   // Ways to hide a command inside a longer one
@@ -104,6 +116,15 @@ const disguised = [
   "watch git push origin main",
   "npx -c 'git push origin main'",
   "npx --call='git push origin main'",
+  "npx -yc 'git push origin main'",
+  "env -iS 'git push origin main'",
+  "env -uSSH_AGENT git push origin main",
+  "npx -pc git push origin main",
+  "pnpm exec git push origin main",
+  "pnpm --filter web exec git push origin main",
+  "pnpm git push origin main",
+  "npm exec -c 'git push origin main'",
+  "npm exec -- git push origin main",
   // xargs and $(...) can add the forbidden part
   "echo --approve | xargs gh pr review 4",
   "echo --approve | xargs -I{} gh pr review 4 {}",
@@ -117,6 +138,9 @@ const disguised = [
   "echo push | xargs -I{} git {} origin main",
   "git $(echo push) origin main",
   "gh pr review 4 $(echo --approve)",
+  'gh pr review 4 "$(echo --approve)"',
+  "gh pr review 4 --comment --body $(echo x --approve)",
+  "echo x --approve | xargs gh pr review 4 --body",
   "echo stefan@10.80.0.1:x | xargs rsync x",
   "cd x; git push origin dev",
   "true | git push origin dev",
@@ -157,6 +181,7 @@ const disguised = [
   "/opt/homebrew/bin/gh pr merge 4",
   "bash -c 'gh pr merge 4'",
   "exec gh pr merge 4 --squash",
+  "gh pr merge 4 --squash; exec gh pr merge 5 --squash",
   "'gh' pr merge 4 --squash",
   "gh pr merge 4 $(echo --admin)",
   // More ways to push
@@ -210,6 +235,9 @@ const allowed = [
   "gh auth status --active",
   "gh auth --help",
   "gh secret --help",
+  'gh pr review 4 --comment --body "$(cat review.md)"',
+  "gh pr review 4 --comment -b \"$(cat <<'EOF'\nlooks good\nEOF\n)\"",
+  'gh pr merge 4 --squash --subject "$(cat title.txt)"',
   "gh pr merge 4 --squash",
   "GH_PAGER= gh pr merge 4 --squash",
   "git push origin vendor-update",
@@ -223,6 +251,8 @@ const allowed = [
   "find . -name '*.md' -exec grep -l ssh {} +",
   "watch -n 5 'gh pr checks 4'",
   "npx prettier --check .",
+  "pnpm exec prettier --check .",
+  "pnpm --filter server db:generate --name x",
   "npx -c 'prettier --check .'",
   "rsync -a dist/ backup/",
   "gh pr list --json number --jq '.[].number' | xargs -n 1 gh pr view",
@@ -270,6 +300,15 @@ const powershellBlocked = [
   "Start-Process ssh a@b",
   "Start-Process -NoNewWindow -Wait git -ArgumentList 'push','origin','main'",
   "Start-Process -NoNewWindow git 'push', 'origin', 'main'",
+  "Start-Process git -ArgumentList @('push','origin','main')",
+  "Start-Process gh -ArgumentList 'pr', 'review', '4', '-a'",
+  "Start-Process -RSO out.txt git 'push origin main'",
+  "Start-Process -ea Stop git 'push origin main'",
+  "Start-Process pwsh '-EncodedCommand ZwBpAHQA'",
+  "cmd /c start gh pr review 4 -a",
+  "cmd /c start gh api -X PUT repos/a/b/pulls/4/merge",
+  "cmd /c start git push -f origin main",
+  "pwsh -Interactive -EncodedCommand ZwBpAHQA",
   "Start-Process -ArgumentList 'push origin main' -FilePath git",
   "Start-Process -WorkingDirectory C:\\x -FilePath:git -Args 'push origin main'",
   "Start-Process 'C:\\Program Files\\Git\\bin\\git.exe' 'push origin main'",
@@ -300,6 +339,8 @@ const powershellAllowed = [
   "git stash drop stash@{0}",
   "gh pr merge 4 --squash",
   "Start-Process -Wait notepad ssh.md",
+  "Start-Process https://palimpsa.app",
+  "gh pr review 4 --comment --body (Get-Content -Raw review.md)",
   "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
   "powershell -NoProfile Get-ChildItem",
   "Write-Output ${env:PATH}",
@@ -360,8 +401,12 @@ const managed = JSON.parse(
   ),
 );
 
-/** Claude Code's matching: * is any text, and a lone trailing " *" also matches nothing. */
-function matches(pattern, command) {
+/**
+ * Claude Code's matching: * is any text, a lone trailing " *" also matches nothing, and a
+ * trailing ":*" is another way to write " *".
+ */
+function matches(rule, command) {
+  const pattern = rule.replace(/:\*$/, " *");
   if (pattern.indexOf("*") === pattern.length - 1 && pattern.endsWith(" *"))
     if (command === pattern.slice(0, -2)) return true;
   return new RegExp(

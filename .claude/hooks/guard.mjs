@@ -9,7 +9,7 @@
 
 import { parseBash } from "./parse-bash.mjs";
 import { parsePowerShell } from "./parse-powershell.mjs";
-import { readPowerShell, readStartProcess } from "./powershell-launchers.mjs";
+import { readPowerShell } from "./read-powershell.mjs";
 
 /**
  * @param {string} command A command line.
@@ -25,8 +25,11 @@ const PLAIN_MERGE = /^\s*(?:[A-Za-z_]\w*=\S*\s+)*gh pr merge(?=\s|$)/;
 
 function checkLine(line, context) {
   const parse = context.shell === "powershell" ? parsePowerShell : parseBash;
-  for (const [i, { words, input }] of parse(line).entries()) {
-    const isPlainMerge = !context.nested && i === 0 && PLAIN_MERGE.test(line);
+  const commands = parse(line);
+  const merges = commands.filter(({ words }) => words.includes("merge"));
+  const isPlainMerge =
+    !context.nested && PLAIN_MERGE.test(line) && merges.length === 1;
+  for (const { words, input } of commands) {
     const reason = checkCommand(words, input, { ...context, isPlainMerge });
     if (reason) return reason;
   }
@@ -115,8 +118,9 @@ function checkCommand(words, input, context) {
     const flag = args.findIndex((a) => /^\/+[ck]$/i.test(a));
     return flag === -1 ? null : run(args.slice(flag + 1).join(" "));
   }
-  if (/^(start-process|saps|start)$/.test(program))
-    return run(readStartProcess(args));
+  if (/^(start-process|saps|start)$/.test(program)) return checkStart(args);
+  if (/^(npm|pnpm|yarn)$/.test(program))
+    return checkPackageManager(args, context);
   if (Object.hasOwn(WRAPPERS, program))
     return checkWrapped(program, args, context);
   if (program === "find") return checkFind(args, context);
@@ -133,6 +137,32 @@ function findProgram(words) {
     else break;
   }
   return i;
+}
+
+/**
+ * Start-Process has many options, in any order and spelling. Nobody needs it
+ * for these programs, so naming one is enough to refuse it.
+ */
+function checkStart(args) {
+  const names = args
+    .flatMap((a) => a.split(/[\s,;:'"()]+/))
+    .map((a) => programName(a));
+  const isChecked = names.some(
+    (n) =>
+      Object.hasOwn(RULES, n) ||
+      SHELLS.has(n) ||
+      POWERSHELLS.has(n) ||
+      n === "cmd",
+  );
+  return isChecked ? "run it directly, without Start-Process" : null;
+}
+
+/** "pnpm exec git …", and "pnpm git …" does the same. */
+function checkPackageManager(args, context) {
+  const exec = args.findIndex((a) => /^(exec|x|dlx)$/.test(a));
+  if (exec !== -1) return checkWrapped("npx", args.slice(exec + 1), context);
+  const first = args.findIndex((a) => !a.startsWith("-"));
+  return first === -1 ? null : checkNested(args.slice(first), context);
 }
 
 /** find can run several commands, each up to its ";" or "+". */
@@ -169,15 +199,15 @@ function checkWrapped(program, args, context) {
   ) {
     // "command -v ssh" only looks the program up.
     if (program === "command" && /^-p*[vV]/.test(args[i])) return null;
-    if (program === "npx" && /^(-c|--call)$/.test(args[i]))
+    if (program === "npx" && /^(-[^-p]*c|--call)$/.test(args[i]))
       return run(args[i + 1] ?? "");
     if (program === "npx" && args[i].startsWith("--call="))
       return run(args[i].slice("--call=".length));
-    if (program === "env" && /^(-S|--split-string)/.test(args[i])) {
+    if (program === "env" && /^(-[^-uCP]*S|--split-string)/.test(args[i])) {
       const line = args
         .slice(i)
         .join(" ")
-        .replace(/^(-S|--split-string=?)/, "");
+        .replace(/^(-[^-uCP]*?S|--split-string=?)/, "");
       return run(line);
     }
     i += takesValue.test(args[i]) || WRAPPER_LONG_OPTIONS.test(args[i]) ? 2 : 1;
@@ -186,8 +216,8 @@ function checkWrapped(program, args, context) {
   const command = args.slice(i);
   // watch hands its words to a shell.
   if (program === "watch") return run(command.join(" "));
-  // xargs adds words that can't be seen here.
-  if (program === "xargs") command.push("\0");
+  // xargs can add any number of words that can't be seen here.
+  if (program === "xargs") command.push("\0", "\0");
   return checkNested(command, context);
 }
 
@@ -206,15 +236,21 @@ function checkGit(args) {
   }
   const [action, ...rest] = args.slice(i);
   if (isHidden(action, args)) return HIDDEN;
-  if (action === "config" && rest.some((a) => /^alias\./i.test(a)))
-    return GIT_ALIAS;
+  if (action === "config") {
+    if (rest.some((a) => a.includes("\0"))) return HIDDEN;
+    return rest.some((a) => /^alias\./i.test(a)) ? GIT_ALIAS : null;
+  }
   if (action === "send-pack") return PROTECTED;
   if (action !== "push") return null;
 
   // The first name is the remote. Without a branch, git pushes the current one.
   let names = 0;
-  for (const [j, arg] of rest.entries()) {
-    if (/^(-o|--push-option)$/.test(rest[j - 1] ?? "")) continue;
+  let isValue = false;
+  for (const arg of rest) {
+    if (isValue) {
+      isValue = false;
+      continue;
+    }
     // git accepts a shortened option: --tag is --tags.
     const name = arg.replace(/=.*/, "");
     const isOption = (...options) =>
@@ -227,6 +263,17 @@ function checkGit(args) {
       return "force pushes rewrite history";
     if (isOption("--tags", "--follow-tags") || arg === "tag") return TAGS;
     if (isOption("--all", "--branches", "--mirror")) return PROTECTED;
+    // --repo only counts without a remote, so it never replaces the first name.
+    isValue =
+      /^-[a-zA-Z0-9]*o$/.test(arg) ||
+      (!arg.includes("=") &&
+        isOption(
+          "--push-option",
+          "--repo",
+          "--receive-pack",
+          "--exec",
+          "--recurse-submodules",
+        ));
     if (arg.startsWith("-")) continue;
     names++;
 
@@ -256,7 +303,7 @@ const GH_SETTINGS = {
   repo: /^(edit|delete|rename|archive|unarchive|sync|deploy-key)$/,
   workflow: /^(run|enable|disable)$/,
   release: /^(create|new|edit|delete|delete-asset|upload)$/,
-  auth: /^(login|logout|refresh|switch|token|setup-git)$/,
+  auth: /^(login|logout|refresh|switch|token|setup-git|git-credential)$/,
   alias: /^(set|import)$/,
 };
 
@@ -276,7 +323,12 @@ function checkGh(args, { isPlainMerge }) {
     return words.includes("\0") ? HIDDEN : checkGhApi([action, ...rest]);
   if (group === "pr") {
     if (isHidden(action, words)) return HIDDEN;
-    if (/^(review|merge)$/.test(action) && rest.includes("\0")) return HIDDEN;
+    // The text of a comment may come from a file.
+    const seen = rest.filter(
+      (_, i) =>
+        !/^(-[bFt]|--(body|body-file|subject))$/.test(rest[i - 1] ?? ""),
+    );
+    if (/^(review|merge)$/.test(action) && seen.includes("\0")) return HIDDEN;
     if (action === "review" && rest.some((a) => /^--approve|^-[a-z]*a/.test(a)))
       return "only founders approve pull requests";
     if (action === "merge" && rest.some((a) => a.startsWith("--admin")))
