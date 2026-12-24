@@ -851,11 +851,12 @@ Losing users' data is the one unforgivable failure.
 - `main` holds the released app. Every change to it is a release.
 - `dev` collects finished work. It's GitHub's **default branch**, so pull requests target it by default and "Closes #42" closes issues on merge.
 - One branch per issue, off `dev`: `feat/42-open-notes`, `fix/57-login-redirect`, `chore/…`, `docs/…`.
-- **Working in parallel:** one founder per issue, and issues worked on at the same time touch different folders where possible. Start every branch from the latest `dev`. Before the first push, rebase on `dev`. After that, merge `dev` into the branch instead, because a rebase would need a force push. Whoever merges second fixes the conflicts. Never hand-edit a conflict in `pnpm-lock.yaml` or a generated migration: take `dev`'s version and generate yours again.
+- **Working in parallel:** one founder per issue, and issues worked on at the same time touch different folders where possible. Start every branch from the latest `dev`, never from another unmerged branch: after a squash, git no longer recognises its commits. Before the first push, rebase on `dev`. After that, merge `dev` into the branch instead, because a rebase would need a force push. Whoever merges second fixes the conflicts. Never hand-edit a conflict in `pnpm-lock.yaml` or a generated migration: take `dev`'s version and generate yours again.
 - **Specs and plans** go through a `docs/…` branch and a pull request into `dev`, like code. The only exception is the first spec and plan, committed to `main` before `dev` existed.
-- **Atomic commits** with Conventional Commit messages: `feat: add random note names`. Each commit builds and passes tests on its own.
-- Feature branches merge into `dev` with **a merge commit**. This keeps every atomic commit and its signature (GitHub's rebase-and-merge drops signatures), and lets `main` merge back into `dev`.
-- **Urgent fixes:** branch `hotfix/…` from `main` and open a pull request into `main`. After it's reviewed and merged, CI builds the images **from `main`**, deploys them to staging for a check, and the patch release (`v1.0.1`) deploys those same images to production. Nothing built from an unmerged branch ever reaches production. Then a pull request merges `main` back into `dev`.
+- **Atomic commits** with Conventional Commit messages: `feat: add random note names`. Each commit builds and passes tests on its own, which keeps pull requests easy to review.
+- **Feature branches are squashed into `dev`** (changed 2026-12-24): one commit per issue, with the pull request's title as its message, so the title is a Conventional Commit message too. Fixes made after a review don't clutter the history, and the separate commits stay visible in the pull request. GitHub signs the squashed commit. Every commit on the branch must still be signed, or GitHub blocks the merge.
+- **Everything between `main` and `dev`, and every hotfix into `main`, uses a merge commit, never a squash.** Squashing a release or a hotfix's way back would make the two branches drift apart and conflict again and again. `main` accepts only merge commits. `dev` has to accept both kinds, so whoever merges checks the button.
+- **Urgent fixes:** branch `hotfix/…` from `main` and open a pull request into `main`. After it's reviewed and merged, CI builds the images **from `main`**, deploys them to staging for a check, and the patch release (`v1.0.1`) deploys those same images to production. Nothing built from an unmerged branch ever reaches production. Then a pull request merges `main` back into `dev`, with a merge commit.
 - `main` and `dev` are protected: no direct pushes (Claude included), no force pushes, required checks (which must come from GitHub Actions, so no other token can fake a pass), one approval from a founder (`CODEOWNERS` lists both founders for every file), signed commits, no admin bypass.
 - **Approvals can't go stale (security review):** new commits dismiss earlier approvals, and the most recent push must be approved by someone other than the person who pushed it.
 - **The founder who drove an issue doesn't approve its pull request.** Claude's pull requests carry that founder's name, so GitHub enforces this by itself.
@@ -892,7 +893,7 @@ On every pull request, all must pass:
 | Workflows | actionlint, zizmor |
 | Caddy module | govulncheck |
 | Infrastructure (when changed) | `tofu fmt`, `tofu validate`, `tofu test`; `ansible-lint`. No `tofu plan` (section 11.3) |
-| Commit messages | Conventional Commits check |
+| Commit messages and the pull request's title | Conventional Commits check |
 
 
 ## 13. Testing
