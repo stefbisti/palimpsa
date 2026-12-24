@@ -43,7 +43,7 @@ The spec stays the authority. These are the places where checking it against cur
 - Versions are exact, never ranges. Docker base images are pinned by digest, GitHub Actions by full commit hash with the version in a comment.
 - `minimumReleaseAge: 4320` (3 days, in minutes). `allowBuilds` lists each package allowed to run an install script.
 - `pnpm check` passes before every commit and takes under five minutes.
-- One GitHub issue, one branch off the latest `dev` and one pull request per task. Follow "Working in parallel" in §12.1. Conventional Commits, atomic and signed. Merge commits only.
+- One GitHub issue, one branch off the latest `dev` and one pull request per task. Follow "Working in parallel" in §12.1. Conventional Commits, atomic and signed. Pull requests into `dev` are squashed, with a Conventional Commit title. Releases, hotfixes and `main` back into `dev` use a merge commit (§12.1, changed 2026-12-24). This replaces the merge setting in Task 1 Step 5: allow both squash (default message **Pull request title**) and merge commits, not rebase.
 - Containers: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`, memory and CPU limits, health check.
 - Only `caddy` publishes ports, and only TCP 80 and 443. No HTTP/3.
 - No secret in the repository, an image, a build argument or a log.
@@ -94,7 +94,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 | `e2e/` | Playwright | 9 |
 | `deploy/scripts/` | Deploy, backup and restore | 11, 17 |
 | `infra/tofu/`, `infra/ansible/` | Servers | 13, 15 |
-| `.github/workflows/{ci,scheduled,infra-staging,staging,infra-production,release,restore-test}.yml` | Automation | 12, 16–20 |
+| `.github/workflows/{ci,commits,scheduled,infra-staging,staging,infra-production,release,restore-test}.yml` | Automation | 12, 16–20 |
 | `docs/operations/`, `docs/decisions/` | Runbooks and records | throughout |
 
 ---
@@ -621,7 +621,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 ### Task 12: Continuous integration, `new-workflow` and branch rules
 
 **Files:**
-- Create: `.github/workflows/{ci,scheduled}.yml`, `.github/actions/setup/action.yml`, `.claude/skills/new-workflow/SKILL.md`, `docs/operations/github-setup.md`
+- Create: `.github/workflows/{ci,commits,scheduled}.yml`, `.github/actions/setup/action.yml`, `.claude/skills/new-workflow/SKILL.md`, `docs/operations/github-setup.md`
 
 **Interfaces:**
 - Produces check names, which the branch rules use exactly: `check`, `e2e`, `images`, `secrets`, `codeql`, `dependencies`, `workflows`, `caddy-module`, `infra`, `commits`.
@@ -639,7 +639,8 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   | `workflows` | actionlint and zizmor |
   | `caddy-module` | govulncheck |
   | `infra` | `tofu fmt -check`, `tofu validate` with `-backend=false`, `tofu test`, ansible-lint. No secrets. Always runs, and skips its work when `infra/` is unchanged, because a required check that never starts blocks merging |
-  | `commits` | commitlint over the pull request's commits |
+
+  Then write `commits.yml` with one job, `commits`: commitlint over the pull request's commits and its title, because the title becomes the commit message on `dev`. It has its own file so that it can also run on the `edited` event: a changed title is checked again without rerunning everything else. Pass the title through `env:`, never `${{ }}` inside `run:`, because anyone who opens a pull request can choose it.
 
 - [ ] **Step 2: Write `scheduled.yml`:** weekly OpenSSF Scorecard and a weekly Trivy scan of the images in the registry. Task 17 adds the ZAP scan.
 
@@ -655,13 +656,15 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   2. **Settings → Advanced Security:** turn on private vulnerability reporting, Dependabot alerts, secret scanning and push protection.
   3. **Settings → Rules → Rulesets → New branch ruleset.** Name `protected-branches`, Active, **bypass list empty**, targets `main` and `dev`. Tick:
      - Restrict deletions; Block force pushes; Require signed commits;
-     - Require a pull request: 1 approval, dismiss stale approvals, require review from Code Owners, require approval of the most recent push, merge method **Merge** only;
+     - Require a pull request: 1 approval, dismiss stale approvals, require review from Code Owners, require approval of the most recent push, allowed merge methods **Merge** and **Squash**;
      - Require status checks: add the ten names above and set the source of each to **GitHub Actions**. Leave "Require branches to be up to date" unticked.
+
+     Then add a second branch ruleset, `main-merge-commits-only`: Active, bypass list empty, target `main`. Tick Require a pull request, with **Merge** as the only allowed merge method. GitHub applies the strictest version of overlapping rules, so `main` refuses a squash while `dev` still accepts one.
   4. **New tag ruleset.** Name `release-tags-immutable`, Active, bypass list empty, target `v*`. Tick Restrict updates, Restrict deletions.
   5. **New tag ruleset.** Name `release-tags-create`, Active, target `v*`, bypass list **Repository admin**. Tick Restrict creations. On a personal repository only the owner is an admin, so Stefan creates the tags and the partner approves the deploys.
   6. **Issues → Labels:** create the labels in `docs/operations/github-setup.md`. **Projects → New project** → Board, name `Palimpsa`, linked to the repository.
 
-- [ ] **Step 7: Verify the rules.** A founder, in their own Terminal, tries `git push git@github.com:stefbisti/palimpsa.git HEAD:dev` with an empty commit. GitHub must refuse. Claude opens a pull request with a failing test, confirms merging is blocked, and closes it. Then test the release rule: after the partner merges a pull request into `dev`, open one from `dev` to `main` as Stefan and see whether the partner can approve it, then close it. If GitHub refuses because the partner pushed last, the `release` skill must require that **whoever merged last into `dev` opens the release**.
+- [ ] **Step 7: Verify the rules.** A founder, in their own Terminal, tries `git push git@github.com:stefbisti/palimpsa.git HEAD:dev` with an empty commit. GitHub must refuse. Claude opens a pull request with a failing test, confirms merging is blocked, and closes it. Then test the release rule: after the partner merges a pull request into `dev`, open one from `dev` to `main` as Stefan and see whether the partner can approve it. Check that its merge button offers only a merge commit, then close it. If GitHub refuses because the partner pushed last, the `release` skill must require that **whoever merged last into `dev` opens the release**.
 
 - [ ] **Step 8: FOUNDER: decide on Claude's automatic review** (§12.3). Check how your plan bills it (§18). To turn it on, Stefan runs `/install-github-app` in their own Claude Code session with their full login, or follows the current Claude Code documentation. It isn't a required check.
 
@@ -956,7 +959,7 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
   3. `verify`: `https://palimpsa.app/api/v1/status` returns the commit that ran on staging.
   4. `notes`: create the GitHub release with notes from the commit messages.
 
-- [ ] **Step 3: Write the skill `release`:** confirm staging is green, list the pull requests merged since the last tag, propose the version, open the pull request from `dev` to `main` with the notes, then stop. A founder merges and tags. Include the hotfix path (§12.1) with its merge back into `dev`.
+- [ ] **Step 3: Write the skill `release`:** confirm staging is green, list the pull requests merged since the last tag, propose the version, open the pull request from `dev` to `main` with the notes, then stop. A founder merges and tags. Include the hotfix path (§12.1) with its merge back into `dev`. Say each time that these pull requests need **Create a merge commit**, not a squash.
 
 - [ ] **Step 4: Check** with `actionlint` and `zizmor`. Commit as `ci: release to production` and `docs: add release skill`. **FOUNDER PUSH**, approve, merge into `dev`.
 
