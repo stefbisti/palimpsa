@@ -11,8 +11,11 @@ export type { Logger };
 
 const secretNames = "[\\w-]*(?:key|token|password|secret|authorization|cookie)";
 
-/** A field such as `token` or `DB_APP_PASSWORD`, at any depth. */
-const secretField = new RegExp(`^${secretNames}$`, "i");
+/**
+ * A field such as `token` or `DB_APP_PASSWORD`, at any depth. Node puts the
+ * bytes of an unreadable request, headers included, in `rawPacket`.
+ */
+const secretField = new RegExp(`^(?:${secretNames}|rawPacket)$`, "i");
 /**
  * `?key=…` or `Bearer …` in text, such as an error message with an address.
  * The lookbehind keeps it fast: without it, a long `a-a-a-…` takes seconds.

@@ -1,4 +1,6 @@
 import { type AddressInfo, connect } from "node:net";
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
@@ -331,6 +333,43 @@ test.each([
   for (const line of logs.text().trim().split("\n")) {
     expect(() => JSON.parse(line) as unknown).not.toThrow();
   }
+});
+
+test("our own failure while reading an upload is logged as an error", async () => {
+  const logs = captureLogs();
+  const app = await buildHttpServer(testConfig, {
+    logger: logs.logger,
+    routes: [
+      async (routes) => {
+        routes.addContentTypeParser("image/png", (_request, _body, done) => {
+          done(null);
+        });
+        routes.post("/upload", async (request) => {
+          const brokenStorage = new Writable({
+            write(_chunk, _encoding, done) {
+              done(new Error("storage is down"));
+            },
+          });
+          await pipeline(request.raw, brokenStorage);
+        });
+      },
+    ],
+  });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  const socket = connect(
+    (app.server.address() as AddressInfo).port,
+    "127.0.0.1",
+  );
+  socket.on("error", () => {}); // the server may cut the connection
+  socket.write(
+    `POST /upload HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${origin}\r\n` +
+      "Content-Type: image/png\r\nContent-Length: 5\r\n\r\nhello",
+  );
+  await vi.waitUntil(() => logs.text().includes("request completed"));
+  socket.destroy();
+  await app.close();
+  expect(logs.text()).toContain("storage is down");
+  expect(logs.text()).toContain('"statusCode":500');
 });
 
 test("a visitor who leaves during an upload isn't logged as our error", async () => {

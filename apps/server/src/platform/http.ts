@@ -130,8 +130,13 @@ function sendError(
   request: FastifyRequest,
   reply: FastifyReply,
 ) {
-  // The upload itself broke off. Nobody is left to read the answer.
-  if (error instanceof Error && error === request.raw.errored) {
+  // The upload itself broke off. Nobody is left to read the answer. The message
+  // is Node's own: a failure of ours can also end up in `errored`.
+  if (
+    error instanceof Error &&
+    error === request.raw.errored &&
+    error.message === "aborted"
+  ) {
     request.log.info("the visitor left before the request was complete");
     void reply.code(400).send();
     return;

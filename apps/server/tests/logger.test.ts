@@ -14,3 +14,11 @@ test("a request that isn't Fastify's can be logged", () => {
   expect(text()).toContain('"method":"GET"');
   expect(text()).not.toContain("SECRET123");
 });
+
+test("the raw bytes of an unreadable request aren't logged", () => {
+  const { logger, text } = captureLogs();
+  const rawPacket = Buffer.from("Cookie: SECRET123");
+  logger.trace({ err: Object.assign(new Error("Parse Error"), { rawPacket }) });
+  expect(text()).toContain("Parse Error");
+  expect(text()).not.toContain(rawPacket.join(","));
+});
