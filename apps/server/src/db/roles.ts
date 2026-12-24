@@ -13,8 +13,9 @@ export type UserPasswords = Record<keyof typeof userNames, string>;
 const services = [userNames.app, userNames.collab, userNames.worker].join(", ");
 
 /**
- * What each service may do. Everything else is refused. This list is applied
- * from scratch on every run, so removing a line takes the right away.
+ * What each service may do with tables. Everything else is refused. Every run
+ * takes back all rights on tables and grants these again, so removing a line
+ * takes the right away.
  */
 const serviceRights = `
   GRANT SELECT, INSERT, UPDATE, DELETE ON setting TO palimpsa_app;

@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Client } from "pg";
+import { Client, type ClientConfig } from "pg";
 import { PgBoss } from "pg-boss";
 import type { DbConnection } from "./db/client.js";
 import {
@@ -18,6 +19,9 @@ import {
 } from "./platform/config.js";
 import { createLogger } from "./platform/logger.js";
 
+/** Any number, as long as nothing else locks the same one. */
+const MIGRATION_LOCK = 20_261_224;
+
 /** Long enough to build an index on any table we expect. */
 const QUEUE_WORK_DEADLINE_MS = 10 * 60_000;
 
@@ -31,18 +35,42 @@ export async function runMigrations(
   admin: DbConnection,
   passwords: UserPasswords,
 ): Promise<void> {
-  await withClient(admin, (client) => setUpUsers(client, passwords));
+  // palimpsa_migrate can create functions in `public`. Without this, the admin
+  // could run one of those instead of PostgreSQL's own.
+  const safeAdmin = { ...admin, options: "-c search_path=pg_catalog" };
+  await withClient(safeAdmin, async (client) => {
+    // A second run waits here until the first one disconnects.
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
+    await setUpUsers(client, passwords);
 
-  const owner = {
-    ...admin,
-    user: userNames.migrate,
-    password: passwords.migrate,
-  };
-  await withClient(owner, (client) =>
-    migrate(drizzle(client), { migrationsFolder }),
+    const owner = {
+      ...admin,
+      user: userNames.migrate,
+      password: passwords.migrate,
+    };
+    await withClient(owner, migrateTables);
+    await setUpQueue(owner);
+    await withClient(owner, grantRights);
+  });
+}
+
+async function migrateTables(client: Client): Promise<void> {
+  await migrate(drizzle(client), { migrationsFolder });
+
+  // Drizzle skips a migration that's older than the newest one it ran, without
+  // an error. Extra rows are fine: after a rollback, the database is ahead.
+  const journal = JSON.parse(
+    readFileSync(join(migrationsFolder, "meta/_journal.json"), "utf8"),
+  ) as { entries: { tag: string; when: number }[] };
+  const { rows } = await client.query<{ created_at: string }>(
+    "SELECT created_at FROM drizzle.__drizzle_migrations",
   );
-  await setUpQueue(owner);
-  await withClient(owner, grantRights);
+  const applied = new Set(rows.map((row) => Number(row.created_at)));
+  const skipped = journal.entries.filter(({ when }) => !applied.has(when));
+  if (skipped.length > 0) {
+    const names = skipped.map(({ tag }) => tag).join(", ");
+    throw new Error(`Skipped, because a later migration ran first: ${names}`);
+  }
 }
 
 /** Installs or upgrades pg-boss. The services start it with `migrate: false`. */
@@ -79,10 +107,13 @@ async function hasOpenWork(boss: PgBoss): Promise<boolean> {
 }
 
 async function withClient(
-  connection: DbConnection,
+  connection: ClientConfig,
   run: (client: Client) => Promise<void>,
 ): Promise<void> {
   const client = new Client(connection);
+  // Without a listener, a connection lost while it's idle would end the process
+  // before the error is logged. The next query on it fails anyway.
+  client.on("error", () => undefined);
   await client.connect();
   try {
     await run(client);

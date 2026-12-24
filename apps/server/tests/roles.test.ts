@@ -120,6 +120,19 @@ describe("palimpsa_app", () => {
   ])("can't change the pg-boss schema: %s", async (sql) => {
     await expect(as("palimpsa_app", sql)).rejects.toMatchObject(denied);
   });
+
+  // Whoever writes to `bam` can run commands as the user who migrates.
+  test.each([
+    `INSERT INTO pgboss.bam (name, version, table_name, command)
+     VALUES ('x', 1, 'job', 'SELECT 1')`,
+    "UPDATE pgboss.bam SET command = 'SELECT 1'",
+    "UPDATE pgboss.job_common SET data = NULL",
+    "DELETE FROM pgboss.job_common",
+    "UPDATE pgboss.queue SET retry_limit = 0",
+    "SELECT * FROM backup_run",
+  ])("can't do anything else: %s", async (sql) => {
+    await expect(as("palimpsa_app", sql)).rejects.toMatchObject(denied);
+  });
 });
 
 describe("palimpsa_collab", () => {
@@ -145,10 +158,14 @@ describe("palimpsa_worker", () => {
     ]);
   });
 
-  test("can't write `backup_run`", async () => {
-    await expect(
-      as("palimpsa_worker", "DELETE FROM backup_run"),
-    ).rejects.toMatchObject(denied);
+  test.each([
+    "INSERT INTO backup_run (kind) VALUES ('full')",
+    "DELETE FROM backup_run",
+    `INSERT INTO setting VALUES ('c', 'true')`,
+    `UPDATE setting SET value = 'true'`,
+    "DELETE FROM setting",
+  ])("can't write to the app's tables: %s", async (sql) => {
+    await expect(as("palimpsa_worker", sql)).rejects.toMatchObject(denied);
   });
 
   test("can run a pg-boss job and look after the queues", async () => {

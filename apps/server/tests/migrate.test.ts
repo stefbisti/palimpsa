@@ -84,6 +84,48 @@ test("a second run changes the passwords", async () => {
   }
 });
 
+// Happens when a hotfix with a later migration reached production first.
+test("fails when Drizzle skipped a migration", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const change = (by: number) =>
+    queryAs(
+      admin,
+      `UPDATE drizzle.__drizzle_migrations SET created_at = created_at + $1`,
+      [by],
+    );
+  await change(1);
+  try {
+    await expect(runMigrations(admin, testPasswords)).rejects.toThrow(
+      "0000_settings_and_backup_runs",
+    );
+  } finally {
+    await change(-1);
+  }
+});
+
+test("two runs at once both succeed", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await Promise.all([
+    runMigrations(admin, testPasswords),
+    runMigrations(admin, testPasswords),
+  ]);
+});
+
+test("the admin never runs a function that palimpsa_migrate made", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const migrate = postgres.connectionFor("palimpsa_migrate");
+  await queryAs(
+    migrate,
+    `CREATE FUNCTION public.format(text, VARIADIC text[]) RETURNS text
+     LANGUAGE plpgsql AS $$ BEGIN RAISE 'hijacked'; END $$`,
+  );
+  try {
+    await runMigrations(admin, testPasswords);
+  } finally {
+    await queryAs(migrate, "DROP FUNCTION public.format(text, text[])");
+  }
+});
+
 // pg-boss refuses commands it doesn't know, and reports a failed index build in
 // the same way. It only looks at versions that have commands, so try them all.
 test("fails when pg-boss can't finish its background work", async () => {
@@ -152,6 +194,7 @@ test("migrate.ts exits with 1 when it fails, without printing a password", async
 test("passwords never reach PostgreSQL's log", async () => {
   const admin = postgres.connectionFor("postgres");
   await queryAs(admin, "ALTER SYSTEM SET log_statement = 'all'");
+  await queryAs(admin, "ALTER SYSTEM SET log_min_duration_statement = 0");
   await queryAs(admin, "SELECT pg_reload_conf()");
   try {
     await runMigrations(admin, { ...testPasswords, collab: "SECRET123" });
@@ -160,7 +203,7 @@ test("passwords never reach PostgreSQL's log", async () => {
     expect(log).toContain("GRANT CONNECT");
     expect(log).not.toContain("SECRET123");
   } finally {
-    await queryAs(admin, "ALTER SYSTEM RESET log_statement");
+    await queryAs(admin, "ALTER SYSTEM RESET ALL");
     await queryAs(admin, "SELECT pg_reload_conf()");
     await runMigrations(admin, testPasswords);
   }
