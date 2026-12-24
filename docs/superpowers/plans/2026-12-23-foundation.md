@@ -214,7 +214,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 **Files:**
 - Create: `CLAUDE.md`, `README.md`, `LICENSE`, `SECURITY.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/{feature,bug,config}.yml`
-- Create: `.claude/settings.json`, `.claude/hooks/guard.mjs`, `docs/operations/claude-managed-settings.json`, `docs/decisions/0001-foundation-findings.md`
+- Create: `.claude/settings.json`, `.claude/hooks/guard.mjs`, `docs/operations/claude-managed-settings.json`
 - Test: `.claude/hooks/guard.test.mjs`
 
 **Interfaces:**
@@ -265,13 +265,12 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - `dependabot.yml`: weekly, target `dev`, for npm, docker (each Dockerfile folder and `deploy/`), github-actions, gomod (`/deploy/caddy`) and opentofu (each env folder). Minor and patch updates grouped, with a 3-day cooldown and the commit prefix `chore`.
   - Pull request template: What changed, Why, How it was tested, and a security checklist with one line per bullet of §9.3.
   - Labels are listed in `docs/operations/github-setup.md`: `feature`, `bug`, `security`, `infra`, `docs`, `founder`, `1.0`, `1.1`.
-  - `docs/decisions/0001-foundation-findings.md`: the findings table at the top of this plan, with the founders' answers.
 
 - [ ] **Step 8: Verify.** `node --test .claude/hooks/` and `pnpm check` pass.
 
 - [ ] **Step 9: Commit** as `docs: add project rules and repository files` and `chore: block forbidden commands for Claude`.
 
-- [ ] **Step 10: FOUNDER (each, on their own machine).** Read the managed settings file, then:
+- [ ] **Step 10: FOUNDER (each, on their own machine). Postponed to Task 14 on 2026-12-24,** because the file limits Claude in every project on the computer. Until then, the hook is the only layer. Read the managed settings file, then:
 
   ```bash
   sudo mkdir -p "/Library/Application Support/ClaudeCode"
@@ -715,6 +714,8 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
 
 - [x] **Step 1: Test the subdomain zone.** Done: Hetzner refused it. Keep the project `palimpsa-staging`. Don't add `palimpsa.app` to it.
 
+- [ ] **Before anything else: each founder installs the managed settings file** (README, "Lock Claude's limits"), postponed from Task 3. No server or secret is created before `/status` shows it on both machines.
+
 - [ ] **Step 2: Create the other projects:** `palimpsa-prod`, `palimpsa-dns`, `palimpsa-backup`. Save Hetzner's recovery codes 🔑. While you're there, start creating a server in `palimpsa-staging` to see whether `cx23` and `cx33` can be ordered in Nuremberg or Falkenstein, then cancel. Answer DECIDE row 2.
 
 - [ ] **Step 3: Create the state buckets.** Object Storage → Create bucket, visibility **Private**: `palimpsa-tofu-staging` in `palimpsa-staging`, location Nuremberg; `palimpsa-tofu-prod` in `palimpsa-backup`, location Helsinki.
@@ -1045,7 +1046,7 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
   - `CLAUDE.md` still matches the code;
   - both founders have opened both tunnels;
   - every 🔑 value is in both password managers;
-  - `docs/decisions/0001-foundation-findings.md` holds the answer to every DECIDE row.
+  - The findings table at the top of this plan holds the answer to every DECIDE row.
 
 - [ ] **Step 7: Commit** as `docs: add operations runbooks` and release `v0.1.2`.
 
