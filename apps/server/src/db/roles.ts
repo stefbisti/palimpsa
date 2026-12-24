@@ -13,9 +13,9 @@ export type UserPasswords = Record<keyof typeof userNames, string>;
 const services = [userNames.app, userNames.collab, userNames.worker].join(", ");
 
 /**
- * What each service may do with tables. Everything else is refused. Every run
- * takes back all rights on tables and grants these again, so removing a line
- * takes the right away.
+ * What each service may do. Everything else is refused. Every run first takes
+ * back all rights on tables, sequences and functions in `public` and `pgboss`,
+ * so removing a line takes the right away. For another schema, add it there.
  */
 const serviceRights = `
   GRANT SELECT, INSERT, UPDATE, DELETE ON setting TO palimpsa_app;
@@ -47,6 +47,7 @@ export async function setUpUsers(
     SET log_min_error_statement = 'panic';
     SET log_min_duration_statement = -1;
     SET log_min_duration_sample = -1;
+    SET log_transaction_sample_rate = 0;
   `);
   await inTransaction(admin, async () => {
     for (const [service, name] of Object.entries(userNames)) {
@@ -97,6 +98,8 @@ export async function grantRights(migrate: ClientBase): Promise<void> {
   await inTransaction(migrate, async () => {
     await migrate.query(
       `REVOKE ALL ON ALL TABLES IN SCHEMA public, pgboss FROM ${services};
+       REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, pgboss FROM ${services};
+       REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public, pgboss FROM ${services};
        REVOKE ALL ON SCHEMA pgboss FROM ${services};`,
     );
     await migrate.query(serviceRights);

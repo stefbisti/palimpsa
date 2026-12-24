@@ -40,6 +40,6 @@ The previous version keeps running against the new database during a deploy, and
 | `palimpsa_worker`  | Background jobs                                      |
 | `palimpsa_migrate` | Owns every table. Only `migrate.ts` connects with it |
 
-`migrate.ts` applies `roles.ts` from scratch on every run, so a right you remove there is taken away. That happens before the services restart, so remove it one release after the code stops using it. Never give a service rights on `pgboss.bam`: pg-boss runs what's in it as `palimpsa_migrate`.
+`migrate.ts` applies `roles.ts` from scratch on every run, so a right you remove there is taken away. In a schema other than `public` and `pgboss`, add it to the `REVOKE` lines in `grantRights` first. That happens before the services restart, so remove it one release after the code stops using it. Never give a service rights on `pgboss.bam`: pg-boss runs what's in it as `palimpsa_migrate`.
 
 Values from outside never go into SQL text. Use Drizzle's query builder, or `sql` with `${value}`.

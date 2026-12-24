@@ -60,6 +60,27 @@ test("survives a lost connection", async () => {
   }
 });
 
+test("survives losing the connection inside a transaction", async () => {
+  const { db, close } = createDb(database.connectionFor("palimpsa_app"));
+  try {
+    const transaction = db.transaction(async (tx) => {
+      const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+      await queryAs(
+        database.connectionFor("postgres"),
+        "SELECT pg_terminate_backend($1, 5000)",
+        [rows[0]?.pid],
+      );
+      // Give the connection a moment to hear about it.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await tx.execute(sql`SELECT 1`);
+    });
+    await expect(transaction).rejects.toThrow();
+    await db.execute(sql`SELECT 1`);
+  } finally {
+    await close();
+  }
+});
+
 test("builds the connection from separate config fields", () => {
   const config = loadConfig({
     DATABASE_HOST: "db.example",

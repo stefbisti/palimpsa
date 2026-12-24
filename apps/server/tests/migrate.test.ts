@@ -71,6 +71,19 @@ test("a second run takes back rights that aren't in roles.ts", async () => {
   ).rejects.toMatchObject({ code: "42501" });
 });
 
+test("a second run takes back rights on sequences and functions", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const migrate = postgres.connectionFor("palimpsa_migrate");
+  await queryAs(
+    migrate,
+    `GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO palimpsa_collab;
+     GRANT ALL ON ALL FUNCTIONS IN SCHEMA pgboss TO palimpsa_collab;`,
+  );
+  await runMigrations(admin, testPasswords);
+  const described = await describeDatabase();
+  expect(described).not.toMatch(/ON (SEQUENCE|FUNCTION) .* TO palimpsa_collab/);
+});
+
 test("a second run changes the passwords", async () => {
   const admin = postgres.connectionFor("postgres");
   const collab = postgres.connectionFor("palimpsa_collab");
@@ -187,6 +200,25 @@ test("fails when pg-boss can't finish its background work", async () => {
     await expect(runMigrations(admin, testPasswords)).rejects.toThrow(
       "does not match a pg-boss migration",
     );
+    // pg-boss never tries a refused command again, so don't wait for it.
+    await expect(runMigrations(admin, testPasswords)).rejects.toThrow(
+      "pg-boss refused",
+    );
+  } finally {
+    await queryAs(admin, "DELETE FROM pgboss.bam");
+  }
+});
+
+// After a rollback, pg-boss leaves the work of its newer version alone.
+test("doesn't wait for work that only a newer pg-boss can do", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(
+    admin,
+    `INSERT INTO pgboss.bam (name, version, table_name, command)
+     SELECT 'newer', version + 1, 'job', 'SELECT 1' FROM pgboss.version`,
+  );
+  try {
+    await runMigrations(admin, testPasswords);
   } finally {
     await queryAs(admin, "DELETE FROM pgboss.bam");
   }
@@ -241,6 +273,7 @@ test("passwords never reach PostgreSQL's log", async () => {
   const admin = postgres.connectionFor("postgres");
   await queryAs(admin, "ALTER SYSTEM SET log_statement = 'all'");
   await queryAs(admin, "ALTER SYSTEM SET log_min_duration_statement = 0");
+  await queryAs(admin, "ALTER SYSTEM SET log_transaction_sample_rate = 1");
   await queryAs(admin, "SELECT pg_reload_conf()");
   try {
     await runMigrations(admin, { ...testPasswords, collab: "SECRET123" });

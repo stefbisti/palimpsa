@@ -19,9 +19,10 @@ export function createDb(connection: DbConnection): {
   close: () => Promise<void>;
 } {
   const pool = new Pool(connection);
-  // Without a listener, losing an idle connection would end the process. The
-  // pool replaces it, and if that fails, the next query reports it.
+  // Without these listeners, a lost connection would end the process. The pool
+  // only listens to idle ones itself. The query that needs it still fails.
   pool.on("error", () => undefined);
+  pool.on("connect", (client) => client.on("error", () => undefined));
   return { db: drizzle(pool, { schema }), close: () => pool.end() };
 }
 

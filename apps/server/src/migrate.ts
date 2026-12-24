@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, type ClientConfig } from "pg";
 import { PgBoss } from "pg-boss";
+import bossPackage from "pg-boss/package.json" with { type: "json" };
 import type { DbConnection } from "./db/client.js";
 import {
   grantRights,
@@ -129,9 +130,20 @@ async function setUpQueue(connection: DbConnection): Promise<void> {
 }
 
 async function hasOpenWork(boss: PgBoss): Promise<boolean> {
-  const summary = await boss.getBamStatus();
+  const entries = await boss.getBamEntries({ limit: 100_000 });
+  // After a rollback, there can be work that only the newer pg-boss can do.
+  const ours = entries.filter(
+    ({ version }) => version <= bossPackage.pgboss.schema,
+  );
+  // pg-boss never tries these again. It means someone else wrote to the table.
+  const refused = ours.find(({ status }) => status === "rejected");
+  if (refused !== undefined) {
+    throw new Error(
+      `pg-boss refused to run "${refused.name}" in pgboss.bam: ${refused.error ?? ""}`,
+    );
+  }
   // A failed command counts too, because pg-boss tries it again.
-  return summary.some(({ status }) => status !== "completed");
+  return ours.some(({ status }) => status !== "completed");
 }
 
 async function withClient(
