@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist/
+coverage/
+.superpowers/
+
+# Approved specs, plans and research stay as they were written.
+docs/brainstorm/
+docs/research/
+docs/superpowers/
