@@ -16,6 +16,6 @@ if (import.meta.main) {
   const config = loadConfig(process.env);
   const logger = createLogger(config);
   const app = await createApp(config, logger);
-  stopOnSignal({ logger, close: () => app.close() });
+  stopOnSignal({ logger, server: app.server, close: () => app.close() });
   await app.listen({ host: "0.0.0.0", port: config.PORT });
 }

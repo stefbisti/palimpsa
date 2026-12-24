@@ -25,6 +25,20 @@ const testRoutes: FastifyPluginAsyncZod = async (app) => {
     () => "",
   );
   app.get("/invites/:token", () => "");
+  app.get("/log-secrets", (request) => {
+    request.log.info({
+      DB_APP_PASSWORD: "SECRET123",
+      BREVO_API_KEY: "SECRET123",
+      apiKey: "SECRET123",
+      accessToken: "SECRET123",
+      "proxy-authorization": "SECRET123",
+      clientSecret: "SECRET123",
+      cookie: { session: "SECRET123" },
+    });
+    request.log.info('GET /x?api_key=a"SECRET123 failed');
+    request.log.info("sent Authorization: Bearer SECRET123");
+    return "";
+  });
   app.get("/log", (request) => {
     request.log.info(
       { headers: { authorization: "SECRET123", cookie: "SECRET123" } },
@@ -37,6 +51,11 @@ const testRoutes: FastifyPluginAsyncZod = async (app) => {
       }),
     );
     return "";
+  });
+  app.route({
+    method: ["POST", "PUT", "PATCH", "DELETE"],
+    url: "/change",
+    handler: () => "",
   });
   app.post(
     "/echo",
@@ -127,6 +146,19 @@ test("a malformed address is refused in the error format", async () => {
     error: { code: "invalid_request", message: "Invalid request" },
   });
 });
+
+test.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+  "%s needs our own origin",
+  async (method) => {
+    const { app } = await start();
+    const response = await app.inject({
+      method,
+      url: "/change",
+      headers: { host },
+    });
+    expect(response.statusCode).toBe(403);
+  },
+);
 
 test.each([
   ["another site", "https://evil.example"],
@@ -238,13 +270,17 @@ test.each([
   },
 );
 
-test("requests refused for their origin count towards the limit", async () => {
-  const { app } = await start();
-  const send = () =>
-    app.inject({ method: "POST", url: "/echo", headers: { host } });
-  for (let i = 0; i < 300; i++) await send();
-  expect((await send()).statusCode).toBe(429);
-});
+test.each(["/echo", "/nope"])(
+  "a POST to %s refused for its origin counts towards the limit",
+  async (url) => {
+    const { app } = await start();
+    const send = () => app.inject({ method: "POST", url, headers: { host } });
+    for (let i = 0; i < 300; i++) {
+      expect((await send()).statusCode).toBe(403);
+    }
+    expect((await send()).statusCode).toBe(429);
+  },
+);
 
 test("one IPv6 /64 network shares a limit", async () => {
   const { app } = await start();
@@ -279,7 +315,10 @@ test.each([
   ["an encoded name", "/x?%6bey=SECRET123"],
   ["a malformed address", "/%zz?key=SECRET123"],
   ["a token in the path", "/invites/SECRET123"],
+  ["a token before an extra slash", "/invites/SECRET123/"],
+  ["a token in a malformed address", "/invites/SECRET123%zz"],
   ["values logged by our own code", "/log"],
+  ["other names for secrets", "/log-secrets"],
 ])("logs never contain secrets: %s", async (_name, url) => {
   const { app, logs } = await start();
   await app.inject({

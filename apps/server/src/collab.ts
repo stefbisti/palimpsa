@@ -16,7 +16,7 @@ export function createCollabServer(_config: Config, logger: Logger): Server {
       response.writeHead(204).end();
       return;
     }
-    logger.debug({ method: request.method, path }, "not found");
+    logger.debug({ method: request.method }, "not found");
     response
       .writeHead(404, {
         "content-type": "application/json; charset=utf-8",
@@ -30,7 +30,7 @@ if (import.meta.main) {
   const config = loadConfig(process.env);
   const logger = createLogger(config);
   const server = createCollabServer(config, logger);
-  stopOnSignal({ logger, close: promisify(server.close.bind(server)) });
+  stopOnSignal({ logger, server, close: promisify(server.close.bind(server)) });
   server.listen(config.PORT, "0.0.0.0", () => {
     logger.info(`listening on port ${String(config.PORT)}`);
   });

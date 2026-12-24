@@ -9,21 +9,20 @@ import type { Config } from "./config.js";
 
 export type { Logger };
 
-const secretNames = "key|token|authorization|cookie|set-cookie|password";
-const jsonString = String.raw`"(?:[^"\\]|\\.)*"`;
+const secretNames = "[\\w-]*(?:key|token|password|secret|authorization|cookie)";
 
-/** `"token":"…"` or `"set-cookie":["…"]`, at any depth. */
-const secretField = new RegExp(
-  String.raw`("(?:${secretNames})":)(?:${jsonString}|\[(?:${jsonString},?)*\])`,
-  "gi",
-);
-/** `?key=…` inside any text, such as an error message with an address. */
-const secretParameter = new RegExp(
-  String.raw`([?&](?:${secretNames})=)[^&\s"\\]+`,
+/** A field such as `token` or `DB_APP_PASSWORD`, at any depth. */
+const secretField = new RegExp(`^${secretNames}$`, "i");
+/** `?key=…` or `Bearer …` in text, such as an error message with an address. */
+const secretText = new RegExp(
+  String.raw`(\b${secretNames}=|\bBearer\s+)[^&\s]+`,
   "gi",
 );
 
-/** JSON logs, with secrets removed from every finished line. */
+/**
+ * JSON logs. A filter removes secrets from every finished line, but it only
+ * knows names, so it's a backstop: never log a secret on purpose.
+ */
 export function createLogger(
   config: Config,
   destination: DestinationStream = pino.destination(1),
@@ -32,25 +31,30 @@ export function createLogger(
     {
       level: config.LOG_LEVEL,
       serializers: { req: describeRequest, err: stdSerializers.err },
-      hooks: {
-        streamWrite: (line) =>
-          line
-            .replace(secretField, '$1"[removed]"')
-            .replace(secretParameter, "$1[removed]"),
-      },
+      hooks: { streamWrite: removeSecrets },
     },
     destination,
   );
 }
 
+function removeSecrets(line: string): string {
+  const cleaned: unknown = JSON.parse(line, (name, value: unknown) => {
+    if (secretField.test(name)) return "[removed]";
+    if (typeof value !== "string") return value;
+    return value.replace(secretText, "$1[removed]");
+  });
+  return `${JSON.stringify(cleaned)}\n`;
+}
+
 /**
  * Leaves out headers, the query and path parameters, because each can hold a
- * secret. `/invites/abc` is logged as its route, `/invites/:token`.
+ * secret. `/invites/abc` is logged as its route, `/invites/:token`,
+ * and an address without a route isn't logged at all: it can be a mistyped one.
  */
 function describeRequest(request: FastifyRequest) {
   return {
     method: request.method,
-    path: request.routeOptions.url ?? request.url.split("?")[0],
+    path: request.routeOptions.url ?? "(no route)",
     host: request.host,
     remoteAddress: request.ip,
   };

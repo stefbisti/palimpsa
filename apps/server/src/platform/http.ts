@@ -38,6 +38,8 @@ export async function buildHttpServer(
   const app = Fastify({
     loggerInstance,
     trustProxy: EDGE_NETWORK,
+    // While stopping, still answer what arrives on open connections.
+    return503OnClosing: false,
     frameworkErrors: sendError,
   });
   app.setValidatorCompiler(validatorCompiler);
@@ -66,9 +68,10 @@ export async function buildHttpServer(
   });
 
   refuseOtherHosts(app, config);
+  limitUnknownAddresses(app);
   refuseOtherOrigins(app, config);
 
-  app.setNotFoundHandler({ preHandler: app.rateLimit() }, () => {
+  app.setNotFoundHandler(() => {
     throw notFound();
   });
   app.get(
@@ -97,6 +100,15 @@ function refuseOtherHosts(app: FastifyInstance, config: Config) {
       .code(404)
       .type("text/html; charset=utf-8")
       .send(NOT_FOUND_PAGE);
+  });
+}
+
+/** The rate limit plugin covers only routes that exist. */
+function limitUnknownAddresses(app: FastifyInstance) {
+  const limit = app.rateLimit();
+
+  app.addHook("onRequest", async function (request, reply) {
+    if (request.is404) await limit.call(this, request, reply);
   });
 }
 
