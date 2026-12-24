@@ -19,6 +19,13 @@ const configSchema = z
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace"])
       .default("info"),
+    // Only the entry points that use the database need these. They call
+    // `databaseConnection`, which refuses to start without them.
+    DATABASE_HOST: z.string().optional(),
+    DATABASE_PORT: z.coerce.number().int().min(1).max(65_535).default(5432),
+    DATABASE_NAME: z.string().default("palimpsa"),
+    DATABASE_USER: z.string().optional(),
+    DATABASE_PASSWORD: z.string().optional(),
   })
   .refine(
     (config) =>
@@ -37,7 +44,24 @@ const configSchema = z
 
 export type Config = z.output<typeof configSchema>;
 
-const variableNames = Object.keys(configSchema.in.shape);
+/** Only `migrate.ts` gets these. No running service ever does. */
+const migrationPasswordsSchema = z
+  .object({
+    DATABASE_ADMIN_PASSWORD: z.string(),
+    DB_APP_PASSWORD: z.string(),
+    DB_COLLAB_PASSWORD: z.string(),
+    DB_WORKER_PASSWORD: z.string(),
+    DB_MIGRATE_PASSWORD: z.string(),
+  })
+  .transform((passwords) => ({
+    admin: passwords.DATABASE_ADMIN_PASSWORD,
+    users: {
+      app: passwords.DB_APP_PASSWORD,
+      collab: passwords.DB_COLLAB_PASSWORD,
+      worker: passwords.DB_WORKER_PASSWORD,
+      migrate: passwords.DB_MIGRATE_PASSWORD,
+    },
+  }));
 
 /**
  * Reads and checks the environment. Any variable `X` can come from the file
@@ -45,10 +69,17 @@ const variableNames = Object.keys(configSchema.in.shape);
  * variable, never its value.
  */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const values = Object.fromEntries(
-    variableNames.map((name) => [name, readVariable(env, name)]),
-  );
-  const result = configSchema.safeParse(values);
+  return check(configSchema, readVariables(env, configSchema.in.shape));
+}
+
+/** Like `loadConfig`, for the passwords of the admin and the four users. */
+export function loadMigrationPasswords(env: NodeJS.ProcessEnv) {
+  const schema = migrationPasswordsSchema;
+  return check(schema, readVariables(env, schema.in.shape));
+}
+
+function check<T>(schema: z.ZodType<T>, values: unknown): T {
+  const result = schema.safeParse(values);
   if (!result.success) {
     const problems = result.error.issues.map(
       (issue) => `${issue.path.join(".")}: ${issue.message}`,
@@ -56,6 +87,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid configuration. ${problems.join("; ")}`);
   }
   return result.data;
+}
+
+function readVariables(env: NodeJS.ProcessEnv, shape: object) {
+  return Object.fromEntries(
+    Object.keys(shape).map((name) => [name, readVariable(env, name)]),
+  );
 }
 
 /** An empty variable counts as missing: Compose passes unset ones that way. */

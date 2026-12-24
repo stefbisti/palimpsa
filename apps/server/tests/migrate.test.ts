@@ -1,0 +1,167 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { runMigrations } from "../src/migrate.js";
+import {
+  queryAs,
+  startPostgres,
+  START_TIMEOUT_MS,
+  testPasswords,
+} from "./helpers/database.js";
+
+let postgres: Awaited<ReturnType<typeof startPostgres>>;
+const folder = mkdtempSync(join(tmpdir(), "palimpsa-migrate-"));
+
+beforeAll(async () => {
+  postgres = await startPostgres();
+  await runMigrations(postgres.connectionFor("postgres"), testPasswords);
+}, START_TIMEOUT_MS);
+afterAll(async () => {
+  rmSync(folder, { recursive: true });
+  await postgres.stop();
+});
+
+/** Every table, function, user and grant, as SQL. */
+async function describeDatabase(): Promise<string> {
+  const schema = await postgres.exec([
+    "pg_dump",
+    "--username=postgres",
+    "--schema-only",
+    "--restrict-key=test",
+    "palimpsa",
+  ]);
+  const users = await postgres.exec([
+    "pg_dumpall",
+    "--username=postgres",
+    "--globals-only",
+    "--no-role-passwords",
+    "--restrict-key=test",
+  ]);
+  return schema + users;
+}
+
+test("running migrations twice changes nothing", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const applied = "SELECT * FROM drizzle.__drizzle_migrations";
+  await queryAs(admin, `INSERT INTO setting VALUES ('kept', '"yes"')`);
+  const before = await describeDatabase();
+  const migrationsBefore = await queryAs(admin, applied);
+  expect(before).toContain("CREATE TABLE public.backup_run");
+  expect(migrationsBefore).not.toHaveLength(0);
+
+  await runMigrations(admin, testPasswords);
+
+  expect(await describeDatabase()).toBe(before);
+  expect(await queryAs(admin, applied)).toEqual(migrationsBefore);
+  expect(
+    await queryAs(admin, "SELECT value FROM setting WHERE key = 'kept'"),
+  ).toEqual([{ value: "yes" }]);
+});
+
+test("a second run takes back rights that aren't in roles.ts", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "GRANT ALL ON setting TO palimpsa_collab");
+  await runMigrations(admin, testPasswords);
+  await expect(
+    queryAs(postgres.connectionFor("palimpsa_collab"), "DELETE FROM setting"),
+  ).rejects.toMatchObject({ code: "42501" });
+});
+
+test("a second run changes the passwords", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const collab = postgres.connectionFor("palimpsa_collab");
+  await runMigrations(admin, { ...testPasswords, collab: "rotated" });
+  try {
+    await expect(queryAs(collab, "SELECT 1")).rejects.toMatchObject({
+      code: "28P01",
+    });
+    await queryAs({ ...collab, password: "rotated" }, "SELECT 1");
+  } finally {
+    await runMigrations(admin, testPasswords);
+  }
+});
+
+// pg-boss refuses commands it doesn't know, and reports a failed index build in
+// the same way. It only looks at versions that have commands, so try them all.
+test("fails when pg-boss can't finish its background work", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "UPDATE pgboss.version SET bam_on = NULL");
+  await queryAs(
+    admin,
+    `INSERT INTO pgboss.bam (name, version, table_name, command)
+     SELECT 'unknown', n, 'job', 'SELECT 1'
+     FROM generate_series(1, (SELECT version FROM pgboss.version)) AS n`,
+  );
+  try {
+    await expect(runMigrations(admin, testPasswords)).rejects.toThrow(
+      "does not match a pg-boss migration",
+    );
+  } finally {
+    await queryAs(admin, "DELETE FROM pgboss.bam");
+  }
+});
+
+async function runEntryPoint(changes: NodeJS.ProcessEnv) {
+  const { host, port, database, password } = postgres.connectionFor("postgres");
+  const secretFile = join(folder, "app-password");
+  writeFileSync(secretFile, `${testPasswords.app}\n`);
+  const child = spawn(
+    process.execPath,
+    ["--import", "tsx", join(import.meta.dirname, "../src/migrate.ts")],
+    {
+      cwd: import.meta.dirname,
+      env: {
+        ...process.env,
+        DATABASE_HOST: host,
+        DATABASE_PORT: String(port),
+        DATABASE_NAME: database,
+        DATABASE_ADMIN_PASSWORD: password,
+        DB_APP_PASSWORD_FILE: secretFile,
+        DB_COLLAB_PASSWORD: testPasswords.collab,
+        DB_WORKER_PASSWORD: testPasswords.worker,
+        DB_MIGRATE_PASSWORD: testPasswords.migrate,
+        ...changes,
+      },
+    },
+  );
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += String(chunk)));
+  child.stderr.on("data", (chunk) => (output += String(chunk)));
+  const [exitCode] = (await once(child, "close")) as [number | null];
+  return { exitCode, output };
+}
+
+test("migrate.ts runs on its own and exits with 0", async () => {
+  const { exitCode, output } = await runEntryPoint({});
+  expect(output).toContain("migrations are done");
+  expect(exitCode).toBe(0);
+}, 30_000);
+
+test("migrate.ts exits with 1 when it fails, without printing a password", async () => {
+  const { exitCode, output } = await runEntryPoint({
+    DATABASE_ADMIN_PASSWORD: "SECRET123",
+  });
+  expect(output).toContain("migrations failed");
+  expect(output).not.toContain("SECRET123");
+  expect(exitCode).toBe(1);
+}, 30_000);
+
+test("passwords never reach PostgreSQL's log", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "ALTER SYSTEM SET log_statement = 'all'");
+  await queryAs(admin, "SELECT pg_reload_conf()");
+  try {
+    await runMigrations(admin, { ...testPasswords, collab: "SECRET123" });
+    await queryAs(admin, "SELECT 'end of the test'");
+    const log = await postgres.logUntil("end of the test");
+    expect(log).toContain("GRANT CONNECT");
+    expect(log).not.toContain("SECRET123");
+  } finally {
+    await queryAs(admin, "ALTER SYSTEM RESET log_statement");
+    await queryAs(admin, "SELECT pg_reload_conf()");
+    await runMigrations(admin, testPasswords);
+  }
+});

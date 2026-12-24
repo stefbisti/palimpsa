@@ -7,8 +7,12 @@ packages:
 saveExact: true
 minimumReleaseAge: 4320
 
-# Install scripts run only for the packages listed here. Anything else fails the install.
+# Install scripts run only for the packages set to true. `false` means the package works
+# without its script. A package that isn't listed fails the install.
 strictDepBuilds: true
 allowBuilds:
+  cpu-features: false
   esbuild: true
   lefthook: true
+  protobufjs: false
+  ssh2: false

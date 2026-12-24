@@ -3,6 +3,9 @@ dist/
 coverage/
 .superpowers/
 
+# Written by drizzle-kit.
+apps/server/src/db/migrations/
+
 # Approved specs, plans and research stay as they were written.
 docs/brainstorm/
 docs/research/
