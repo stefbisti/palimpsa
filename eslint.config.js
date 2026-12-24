@@ -21,4 +21,9 @@ export default defineConfig(
       },
     },
   },
+  {
+    files: ["apps/server/**/*.ts"],
+    // Fastify's plugins and hooks must be async, also when they await nothing.
+    rules: { "@typescript-eslint/require-await": "off" },
+  },
 );
