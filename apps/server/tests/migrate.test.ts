@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { runMigrations } from "../src/migrate.js";
+import { Client } from "pg";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { migrateTables, runMigrations } from "../src/migrate.js";
 import {
   queryAs,
   startPostgres,
@@ -84,23 +85,49 @@ test("a second run changes the passwords", async () => {
   }
 });
 
-// Happens when a hotfix with a later migration reached production first.
-test("fails when Drizzle skipped a migration", async () => {
-  const admin = postgres.connectionFor("postgres");
-  const change = (by: number) =>
-    queryAs(
-      admin,
-      `UPDATE drizzle.__drizzle_migrations SET created_at = created_at + $1`,
-      [by],
-    );
-  await change(1);
-  try {
-    await expect(runMigrations(admin, testPasswords)).rejects.toThrow(
-      "0000_settings_and_backup_runs",
-    );
-  } finally {
-    await change(-1);
+/** A migrations folder where each migration creates a table of that name. */
+function migrationsFolder(...names: string[]): string {
+  const path = mkdtempSync(join(folder, "migrations-"));
+  // Its place in the alphabet is its date.
+  const entries = names.map((tag) => ({ tag, when: tag.charCodeAt(0) }));
+  for (const { tag } of entries) {
+    writeFileSync(join(path, `${tag}.sql`), `CREATE TABLE ${tag} (id int)`);
   }
+  mkdirSync(join(path, "meta"));
+  writeFileSync(join(path, "meta/_journal.json"), JSON.stringify({ entries }));
+  return path;
+}
+
+async function withEmptyDatabase(use: (client: Client) => Promise<void>) {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "CREATE DATABASE other");
+  const client = new Client({ ...admin, database: "other" });
+  await client.connect();
+  try {
+    await use(client);
+  } finally {
+    await client.end();
+    await queryAs(admin, "DROP DATABASE other");
+  }
+}
+
+// Happens when a hotfix with a later migration reached production first.
+test("refuses to skip a migration, before changing anything", async () => {
+  await withEmptyDatabase(async (client) => {
+    await migrateTables(client, migrationsFolder("b"));
+    await expect(
+      migrateTables(client, migrationsFolder("a", "b", "c")),
+    ).rejects.toThrow(/ran first: a$/);
+    const { rows } = await client.query("SELECT to_regclass('c') AS c");
+    expect(rows).toEqual([{ c: null }]);
+  });
+});
+
+test("an older version runs against a newer database", async () => {
+  await withEmptyDatabase(async (client) => {
+    await migrateTables(client, migrationsFolder("a", "b"));
+    await migrateTables(client, migrationsFolder("a"));
+  });
 });
 
 test("two runs at once both succeed", async () => {
@@ -109,6 +136,25 @@ test("two runs at once both succeed", async () => {
     runMigrations(admin, testPasswords),
     runMigrations(admin, testPasswords),
   ]);
+});
+
+test("fails when it loses the connection that holds the lock", async () => {
+  const admin = postgres.connectionFor("postgres");
+  const run = expect(runMigrations(admin, testPasswords)).rejects.toThrow();
+  await vi.waitFor(
+    async () => {
+      const killed = await queryAs(
+        admin,
+        `SELECT pg_terminate_backend(pid) FROM pg_locks
+         WHERE locktype = 'advisory' AND objid = 20261224 AND granted
+           AND EXISTS (SELECT FROM pg_stat_activity
+             WHERE usename = 'palimpsa_migrate')`,
+      );
+      expect(killed).toHaveLength(1);
+    },
+    { interval: 1 },
+  );
+  await run;
 });
 
 test("the admin never runs a function that palimpsa_migrate made", async () => {

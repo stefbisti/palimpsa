@@ -25,7 +25,7 @@ const MIGRATION_LOCK = 20_261_224;
 /** Long enough to build an index on any table we expect. */
 const QUEUE_WORK_DEADLINE_MS = 10 * 60_000;
 
-const migrationsFolder = join(import.meta.dirname, "db/migrations");
+const defaultMigrationsFolder = join(import.meta.dirname, "db/migrations");
 
 /**
  * Brings the database up to date: users, tables, job queue, then rights. Safe
@@ -40,6 +40,7 @@ export async function runMigrations(
   const safeAdmin = { ...admin, options: "-c search_path=pg_catalog" };
   await withClient(safeAdmin, async (client) => {
     // A second run waits here until the first one disconnects.
+    await client.query("SET lock_timeout = '15min'");
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
     await setUpUsers(client, passwords);
 
@@ -48,28 +49,55 @@ export async function runMigrations(
       user: userNames.migrate,
       password: passwords.migrate,
     };
-    await withClient(owner, migrateTables);
+    await withClient(owner, (owned) => migrateTables(owned));
     await setUpQueue(owner);
     await withClient(owner, grantRights);
+
+    // Fails if this connection, and with it the lock, was lost on the way.
+    await client.query("SELECT 1");
   });
 }
 
-async function migrateTables(client: Client): Promise<void> {
+/** `migrationsFolder` is only given in tests. */
+export async function migrateTables(
+  client: Client,
+  migrationsFolder = defaultMigrationsFolder,
+): Promise<void> {
+  await refuseSkippedMigrations(client, migrationsFolder);
   await migrate(drizzle(client), { migrationsFolder });
+}
 
-  // Drizzle skips a migration that's older than the newest one it ran, without
-  // an error. Extra rows are fine: after a rollback, the database is ahead.
+/**
+ * Drizzle skips a migration that's older than the newest one it ran, without an
+ * error. This stops before anything changes. It's fine if the database has
+ * migrations that aren't in the folder: after a rollback, it's ahead.
+ */
+async function refuseSkippedMigrations(
+  client: Client,
+  migrationsFolder: string,
+): Promise<void> {
+  const table = "drizzle.__drizzle_migrations";
+  const { rows: found } = await client.query(
+    "SELECT WHERE to_regclass($1) IS NOT NULL",
+    [table],
+  );
+  if (found.length === 0) return;
+
+  const { rows } = await client.query<{ created_at: string }>(
+    `SELECT created_at FROM ${table}`,
+  );
+  const applied = new Set(rows.map((row) => Number(row.created_at)));
+  const newest = Math.max(...applied);
   const journal = JSON.parse(
     readFileSync(join(migrationsFolder, "meta/_journal.json"), "utf8"),
   ) as { entries: { tag: string; when: number }[] };
-  const { rows } = await client.query<{ created_at: string }>(
-    "SELECT created_at FROM drizzle.__drizzle_migrations",
-  );
-  const applied = new Set(rows.map((row) => Number(row.created_at)));
-  const skipped = journal.entries.filter(({ when }) => !applied.has(when));
+  const skipped = journal.entries
+    .filter(({ when }) => when < newest && !applied.has(when))
+    .map(({ tag }) => tag);
   if (skipped.length > 0) {
-    const names = skipped.map(({ tag }) => tag).join(", ");
-    throw new Error(`Skipped, because a later migration ran first: ${names}`);
+    throw new Error(
+      `Can't run these, because a later migration ran first: ${skipped.join(", ")}`,
+    );
   }
 }
 
@@ -112,7 +140,7 @@ async function withClient(
 ): Promise<void> {
   const client = new Client(connection);
   // Without a listener, a connection lost while it's idle would end the process
-  // before the error is logged. The next query on it fails anyway.
+  // before the error is logged. The next query on it fails.
   client.on("error", () => undefined);
   await client.connect();
   try {

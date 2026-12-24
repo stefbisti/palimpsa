@@ -24,8 +24,12 @@ The previous version keeps running against the new database during a deploy, and
 
 - **Add first, remove one release later.** To rename a column: add the new one, write both, move the data, read the new one. Remove the old one in the next release.
 - **Never edit or delete a merged migration.** Fix it with a new one.
-- **Yours must be the newest.** Drizzle skips a migration that's older than the last one it ran, and `migrate.ts` then fails. If two branches conflict, take `dev`'s `db/migrations/`, delete your own migration file and generate it again.
-- **The one exception: a hotfix with a migration** overtakes those that are in `dev` but not yet in production. When `main` is merged back into `dev`, delete each overtaken migration and generate it again, so it comes after the hotfix. Staging already ran the old one, so make the new SQL safe to repeat (`IF NOT EXISTS`). Tell the founders in the pull request.
+- **Yours must be the newest.** Drizzle skips a migration that's older than the last one it ran, so `migrate.ts` refuses to start then. If two branches conflict, take `dev`'s `db/migrations/`, delete your own migration file and generate it again.
+- **The one exception: a hotfix with a migration.** Generate the hotfix's migration last, just before it merges. It now comes after migrations that are in `dev` but not in production, so production refuses those. When `main` is merged back into `dev`:
+  1. Take `main`'s whole `db/migrations/` folder, `meta/` included, and keep the merged `schema.ts`.
+  2. Run `db:generate` once. It writes one new migration with everything that isn't in `main` yet. Copy over any SQL that was added by hand.
+  3. Staging already ran the old ones, so make the new SQL safe to repeat: `IF NOT EXISTS`, and `DROP CONSTRAINT IF EXISTS` before an `ADD CONSTRAINT`.
+  4. Tell the founders in the pull request.
 
 ## Users
 
