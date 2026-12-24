@@ -56,6 +56,20 @@ module.exports = {
       },
     },
     {
+      name: "entry-points-only-through-index",
+      comment:
+        "The entry points import a module through its index.ts, not its inner files.",
+      severity: "error",
+      from: {
+        path: "^apps/server/src/",
+        pathNot: "^apps/server/src/modules/",
+      },
+      to: {
+        path: "^apps/server/src/modules/[^/]+/",
+        pathNot: "^apps/server/src/modules/[^/]+/index\\.ts$",
+      },
+    },
+    {
       name: "plumbing-not-to-modules",
       comment:
         "platform/ and db/ sit below the features, so they can't import from modules/.",

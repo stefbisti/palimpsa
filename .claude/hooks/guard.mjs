@@ -9,6 +9,7 @@
 
 import { parseBash } from "./parse-bash.mjs";
 import { parsePowerShell } from "./parse-powershell.mjs";
+import { readPowerShell } from "./read-powershell.mjs";
 
 /**
  * @param {string} command A command line.
@@ -19,10 +20,17 @@ export function isBlocked(command, shell = "bash") {
   return checkLine(command, { shell, nested: false });
 }
 
+/** Claude Code asks the founder to confirm a merge that's written like this. */
+const PLAIN_MERGE = /^\s*(?:[A-Za-z_]\w*=\S*\s+)*gh pr merge(?=\s|$)/;
+
 function checkLine(line, context) {
   const parse = context.shell === "powershell" ? parsePowerShell : parseBash;
-  for (const { words, input } of parse(line)) {
-    const reason = checkCommand(words, input, context);
+  const commands = parse(line);
+  const merges = commands.filter(({ words }) => words.includes("merge"));
+  const isPlainMerge =
+    !context.nested && PLAIN_MERGE.test(line) && merges.length === 1;
+  for (const { words, input } of commands) {
+    const reason = checkCommand(words, input, { ...context, isPlainMerge });
     if (reason) return reason;
   }
   return null;
@@ -31,18 +39,23 @@ function checkLine(line, context) {
 // --- Rules -----------------------------------------------------------------------------------
 
 const PROTECTED = "main and dev only change through pull requests";
+const WRITE_OUT = "write the branch name out, so it's clear what is pushed";
 const TAGS = "only founders push tags, because a tag deploys to production";
 const SERVERS = "only founders log in to servers";
 const ANSIBLE = "only founders run Ansible";
+const GIT_ALIAS = "a git alias can hide a forbidden command";
+const HIDDEN =
+  "write the command out: xargs, find and $(…) hide what it really does";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 const POWERSHELLS = new Set(["powershell", "pwsh"]);
-const KEYWORDS = new Set(
-  "if then elif else while until do ! { exec command builtin".split(" "),
-);
+const KEYWORDS = new Set("if then elif else while until do ! {".split(" "));
 
 // Programs that run the command in their arguments, with the short options that take a value.
 const WRAPPERS = {
+  command: "",
+  builtin: "",
+  exec: "a",
   sudo: "ugpCrtTUD",
   doas: "uC",
   env: "uCP",
@@ -54,11 +67,11 @@ const WRAPPERS = {
   xargs: "nPILsEdaJRS",
   setsid: "",
   caffeinate: "tw",
-  watch: "n",
+  watch: "nq",
   npx: "p",
 };
 const WRAPPER_LONG_OPTIONS =
-  /^--(user|group|unset|chdir|adjustment|signal|kill-after|max-args|max-procs|max-chars|delimiter|arg-file|interval|package)$/;
+  /^--(user|group|unset|chdir|adjustment|signal|kill-after|max-args|max-procs|max-chars|delimiter|arg-file|interval|equexit|package)$/;
 
 const RULES = {
   git: checkGit,
@@ -71,6 +84,8 @@ const RULES = {
   "ansible-console": () => ANSIBLE,
   "ansible-vault": () => ANSIBLE,
   ssh: () => SERVERS,
+  "ssh-copy-id": () => SERVERS,
+  rsync: checkRsync,
   scp: () => SERVERS,
   sftp: () => SERVERS,
   mosh: () => SERVERS,
@@ -80,9 +95,7 @@ const RULES = {
 
 /** @returns {string | null} */
 function checkCommand(words, input, context) {
-  let i = 0;
-  while (i < words.length && (KEYWORDS.has(words[i]) || isAssignment(words[i])))
-    i++;
+  const i = findProgram(words);
   if (i >= words.length) return null;
 
   const program = programName(words[i]);
@@ -97,29 +110,78 @@ function checkCommand(words, input, context) {
     return run(flag === -1 ? input : (args[flag + 1] ?? ""), "bash");
   }
   if (POWERSHELLS.has(program)) {
-    const flag = args.findIndex((a) => /^-c(ommand)?$/i.test(a));
-    const line = flag === -1 ? input : args.slice(flag + 1).join(" ");
+    const { line, isEncoded } = readPowerShell(args, input);
+    if (isEncoded) return "an encoded command can't be checked";
     return run(line, "powershell");
   }
   if (program === "cmd") {
     const flag = args.findIndex((a) => /^\/+[ck]$/i.test(a));
     return flag === -1 ? null : run(args.slice(flag + 1).join(" "));
   }
-  if (/^(start-process|saps|start)$/.test(program)) {
-    const line = args.filter(
-      (a) => !/^-(filepath|argumentlist|args)$/i.test(a),
-    );
-    return run(line.join(" ").replaceAll(",", " "));
-  }
+  if (/^(start-process|saps|start)$/.test(program)) return checkStart(args);
+  if (/^(npm|pnpm|yarn)$/.test(program))
+    return checkPackageManager(args, context);
   if (Object.hasOwn(WRAPPERS, program))
     return checkWrapped(program, args, context);
-  if (program === "find") {
-    const action = args.findIndex((a) => /^-(exec|ok)(dir)?$/.test(a));
-    return action === -1 ? null : checkNested(args.slice(action + 1), context);
-  }
+  if (program === "find") return checkFind(args, context);
+  return Object.hasOwn(RULES, program) ? RULES[program](args, context) : null;
+}
 
-  const asTyped = !context.nested && words[i] === program;
-  return Object.hasOwn(RULES, program) ? RULES[program](args, asTyped) : null;
+/** Skips what can stand before a program: "if", "A=1", "function name {". */
+function findProgram(words) {
+  let i = 0;
+  while (i < words.length) {
+    if (words[i] === "function") i += 2;
+    else if (words[i] === "coproc") i += KEYWORDS.has(words[i + 2]) ? 2 : 1;
+    else if (KEYWORDS.has(words[i]) || isAssignment(words[i])) i++;
+    else break;
+  }
+  return i;
+}
+
+/**
+ * Start-Process has many options, in any order and spelling. Nobody needs it
+ * for these programs, so naming one is enough to refuse it.
+ */
+function checkStart(args) {
+  const names = args
+    .flatMap((a) => a.split(/[\s,;:'"()]+/))
+    .map((a) => programName(a));
+  const isChecked = names.some(
+    (n) =>
+      Object.hasOwn(RULES, n) ||
+      SHELLS.has(n) ||
+      POWERSHELLS.has(n) ||
+      n === "cmd",
+  );
+  return isChecked ? "run it directly, without Start-Process" : null;
+}
+
+/** "pnpm exec git …", and "pnpm git …" does the same. */
+function checkPackageManager(args, context) {
+  const exec = args.findIndex((a) => /^(exec|x|dlx)$/.test(a));
+  if (exec !== -1) return checkWrapped("npx", args.slice(exec + 1), context);
+  const first = args.findIndex((a) => !a.startsWith("-"));
+  return first === -1 ? null : checkNested(args.slice(first), context);
+}
+
+/** find can run several commands, each up to its ";" or "+". */
+function checkFind(args, context) {
+  for (const [i, arg] of args.entries()) {
+    if (!/^-(exec|ok)(dir)?$/.test(arg)) continue;
+    const rest = args.slice(i + 1);
+    const end = rest.findIndex(
+      (a, j) => a === ";" || (a === "+" && rest[j - 1] === "{}"),
+    );
+    const command = end === -1 ? rest : rest.slice(0, end);
+    // {} becomes a file name that can't be seen here.
+    const reason = checkNested(
+      command.map((a) => (a === "{}" ? "\0" : a)),
+      context,
+    );
+    if (reason) return reason;
+  }
+  return null;
 }
 
 function checkNested(words, context) {
@@ -129,40 +191,66 @@ function checkNested(words, context) {
 /** Skips the wrapper's own options, then checks the command it runs. */
 function checkWrapped(program, args, context) {
   const takesValue = new RegExp(`^-[a-zA-Z0-9]*[${WRAPPERS[program]}]$`);
+  const run = (line) => checkLine(line, { ...context, nested: true });
   let i = 0;
   while (
     i < args.length &&
     (args[i].startsWith("-") || isAssignment(args[i]))
   ) {
-    if (program === "env" && /^(-S|--split-string)/.test(args[i])) {
+    // "command -v ssh" only looks the program up.
+    if (program === "command" && /^-p*[vV]/.test(args[i])) return null;
+    if (program === "npx" && /^(-[^-p]*c|--call)$/.test(args[i]))
+      return run(args[i + 1] ?? "");
+    if (program === "npx" && args[i].startsWith("--call="))
+      return run(args[i].slice("--call=".length));
+    if (program === "env" && /^(-[^-uCP]*S|--split-string)/.test(args[i])) {
       const line = args
         .slice(i)
         .join(" ")
-        .replace(/^(-S|--split-string=?)/, "");
-      return checkLine(line, { ...context, nested: true });
+        .replace(/^(-[^-uCP]*?S|--split-string=?)/, "");
+      return run(line);
     }
     i += takesValue.test(args[i]) || WRAPPER_LONG_OPTIONS.test(args[i]) ? 2 : 1;
   }
   if (program === "timeout") i++; // The duration
   const command = args.slice(i);
-  // xargs adds words that can't be seen here.
-  if (program === "xargs") command.push("\0");
+  // watch hands its words to a shell.
+  if (program === "watch") return run(command.join(" "));
+  // xargs can add any number of words that can't be seen here.
+  if (program === "xargs") command.push("\0", "\0");
   return checkNested(command, context);
 }
 
 function checkGit(args) {
   let i = 0;
   while (args[i]?.startsWith("-")) {
-    if (args[i] === "-c" && /^alias\./i.test(args[i + 1] ?? ""))
-      return "a git alias can hide a forbidden command";
+    if (
+      /^(-c|--config-env)$/.test(args[i]) &&
+      /^alias\./i.test(args[i + 1] ?? "")
+    )
+      return GIT_ALIAS;
+    if (/^--config-env=alias\./i.test(args[i])) return GIT_ALIAS;
     i += /^(-C|-c|--(git-dir|work-tree|namespace|config-env))$/.test(args[i])
       ? 2
       : 1;
   }
-  if (args[i] === "send-pack") return PROTECTED;
-  if (args[i] !== "push") return null;
+  const [action, ...rest] = args.slice(i);
+  if (isHidden(action, args)) return HIDDEN;
+  if (action === "config") {
+    if (rest.some((a) => a.includes("\0"))) return HIDDEN;
+    return rest.some((a) => /^alias\./i.test(a)) ? GIT_ALIAS : null;
+  }
+  if (action === "send-pack") return PROTECTED;
+  if (action !== "push") return null;
 
-  for (const arg of args.slice(i + 1)) {
+  // The first name is the remote. Without a branch, git pushes the current one.
+  let names = 0;
+  let isValue = false;
+  for (const arg of rest) {
+    if (isValue) {
+      isValue = false;
+      continue;
+    }
     // git accepts a shortened option: --tag is --tags.
     const name = arg.replace(/=.*/, "");
     const isOption = (...options) =>
@@ -175,19 +263,38 @@ function checkGit(args) {
       return "force pushes rewrite history";
     if (isOption("--tags", "--follow-tags") || arg === "tag") return TAGS;
     if (isOption("--all", "--branches", "--mirror")) return PROTECTED;
+    // --repo only counts without a remote, so it never replaces the first name.
+    isValue =
+      /^-[a-zA-Z0-9]*o$/.test(arg) ||
+      (!arg.includes("=") &&
+        isOption(
+          "--push-option",
+          "--repo",
+          "--receive-pack",
+          "--exec",
+          "--recurse-submodules",
+        ));
     if (arg.startsWith("-")) continue;
+    names++;
 
     if (arg.startsWith("+")) return "force pushes rewrite history";
     if (arg === ":") return PROTECTED;
-    if (/[$*{\0]/.test(arg))
-      return "write the branch name out, so it's clear what is pushed";
+    if (/[$*{\0]/.test(arg)) return WRITE_OUT;
     const target = arg
       .slice(arg.lastIndexOf(":") + 1)
       .replace(/^(refs\/)?heads\//, "");
+    if (/^(HEAD|@)$/i.test(target)) return WRITE_OUT;
     if (/^(main|dev)$/i.test(target)) return PROTECTED;
     if (/^(refs\/)?tags\/|^v\d/.test(target)) return TAGS;
   }
-  return null;
+  return names < 2 ? WRITE_OUT : null;
+}
+
+/** Copying between local folders is fine. */
+function checkRsync(args) {
+  const isRemote = (a) =>
+    /^[^-/\s][^/\s]*:/.test(a) && !/^[a-z]:[\\/]/i.test(a);
+  return args.some((a) => a === "\0" || isRemote(a)) ? SERVERS : null;
 }
 
 const GH_SETTINGS = {
@@ -196,11 +303,11 @@ const GH_SETTINGS = {
   repo: /^(edit|delete|rename|archive|unarchive|sync|deploy-key)$/,
   workflow: /^(run|enable|disable)$/,
   release: /^(create|new|edit|delete|delete-asset|upload)$/,
-  auth: /^(login|logout|refresh|switch|token|setup-git)$/,
+  auth: /^(login|logout|refresh|switch|token|setup-git|git-credential)$/,
   alias: /^(set|import)$/,
 };
 
-function checkGh(args, asTyped) {
+function checkGh(args, { isPlainMerge }) {
   // gh takes these options anywhere, also between "pr" and "review".
   const words = args.filter(
     (a, i) =>
@@ -211,24 +318,34 @@ function checkGh(args, asTyped) {
   if (start === -1) return null;
   const [group, action = "", ...rest] = words.slice(start);
 
-  if (group === "api") return checkGhApi([action, ...rest]);
+  if (isHidden(group, words)) return HIDDEN;
+  if (group === "api")
+    return words.includes("\0") ? HIDDEN : checkGhApi([action, ...rest]);
   if (group === "pr") {
+    if (isHidden(action, words)) return HIDDEN;
+    // The text of a comment may come from a file.
+    const seen = rest.filter(
+      (_, i) =>
+        !/^(-[bFt]|--(body|body-file|subject))$/.test(rest[i - 1] ?? ""),
+    );
+    if (/^(review|merge)$/.test(action) && seen.includes("\0")) return HIDDEN;
     if (action === "review" && rest.some((a) => /^--approve|^-[a-z]*a/.test(a)))
       return "only founders approve pull requests";
     if (action === "merge" && rest.some((a) => a.startsWith("--admin")))
       return "nobody goes around the branch rules";
-    // The confirmation prompt recognises only this spelling.
-    const isPlain = asTyped && args[0] === "pr" && args[1] === "merge";
-    if (action === "merge" && !isPlain)
+    if (action === "merge" && !isPlainMerge)
       return 'write it as "gh pr merge …" on its own, so the founder is asked to confirm';
     return null;
   }
-  if (
-    Object.hasOwn(GH_SETTINGS, group) &&
-    action &&
-    GH_SETTINGS[group].test(action)
-  )
+  if (!Object.hasOwn(GH_SETTINGS, group) || !action) return null;
+  if (isHidden(action, words)) return HIDDEN;
+  if (GH_SETTINGS[group].test(action))
     return `only founders use gh ${group} ${action}`;
+  if (
+    group === "auth" &&
+    rest.some((a) => /^--show-token|^-[a-z]*t|^\0$/.test(a))
+  )
+    return "the GitHub token must not appear in the conversation";
   return null;
 }
 
@@ -258,6 +375,14 @@ function checkTofu(args) {
     return null;
   if (action === "init" && rest.includes("-backend=false")) return null;
   return "only founders and the workflows run OpenTofu; fmt, validate, test and init -backend=false are fine";
+}
+
+/**
+ * A lone \0 stands for words nobody can see. Then a subcommand must be a plain
+ * word, not the \0 itself or a placeholder such as {}.
+ */
+function isHidden(subcommand = "", words) {
+  return words.includes("\0") && !/^[a-z][a-z-]*$/.test(subcommand);
 }
 
 function isAssignment(word) {
