@@ -250,7 +250,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 - [x] **Step 2: Run it.** `node --test .claude/hooks/`. Expected: FAIL, module not found.
 
-- [x] **Step 3: Implement `guard.mjs`** with no dependencies. Split the command on `&&`, `||`, `;`, `|` and newlines outside quotes, then test each part's words. A bare `git push` is allowed here because the branch rules stop it on `main` and `dev`. Block every `gh api` call that writes: a method other than GET, any field or `--input` without an explicit GET, and `graphql`. This matters: GitHub would let Claude's token approve or merge the other founder's pull request, so these rules are what stops it (§14.5).
+- [x] **Step 3: Implement `guard.mjs`** with no dependencies. Split the command on `&&`, `||`, `;`, `|` and newlines outside quotes, then test each part's words. A push must name its branch (changed in #26): a bare `git push` would go to `dev` when that is checked out, and the branch rules only arrive in Task 12. Block every `gh api` call that writes: a method other than GET, any field or `--input` without an explicit GET, and `graphql`. This matters: GitHub would let Claude's token approve or merge the other founder's pull request, so these rules are what stops it (§14.5).
 
 - [x] **Step 4: Write `.claude/settings.json`:** the hook, an `ask` rule for `gh pr merge` (§14.4 allows it only with a confirmation), and an allow list for `pnpm check`, `pnpm test`, `git status|diff|log|add|commit`, `gh pr view|create|list`, `gh issue *`, `tofu fmt`, `tofu validate`.
 

@@ -72,6 +72,10 @@ export function parseBash(text) {
         endWord();
         redirect = /^[<>]+[&|-]?/.exec(text.slice(at))[0];
         at += redirect.length;
+      } else if (text.startsWith("&>", at)) {
+        endWord();
+        redirect = /^&>>?/.exec(text.slice(at))[0];
+        at += redirect.length;
       } else if (char === "\n") {
         endCommand();
         at++;
