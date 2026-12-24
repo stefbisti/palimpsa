@@ -19,8 +19,10 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@eslint/js": "10.0.1",
     "dependency-cruiser": "18.9.1",
     "eslint": "10.17.0",
+    "globals": "17.15.0",
     "lefthook": "2.3.3",
     "prettier": "3.10.3",
     "tsx": "4.23.16",
