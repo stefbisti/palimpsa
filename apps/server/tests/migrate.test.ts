@@ -209,6 +209,73 @@ test("fails when pg-boss can't finish its background work", async () => {
   }
 });
 
+// The old version keeps running after a failed deploy, with its old password.
+test("a failed run leaves the services' passwords alone", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(
+    admin,
+    `INSERT INTO pgboss.bam (name, version, table_name, command, status)
+     SELECT 'refused', version, 'job', '', 'rejected' FROM pgboss.version`,
+  );
+  try {
+    await expect(
+      runMigrations(admin, { ...testPasswords, app: "rotated" }),
+    ).rejects.toThrow("pg-boss refused");
+  } finally {
+    await queryAs(admin, "DELETE FROM pgboss.bam");
+  }
+  await queryAs(postgres.connectionFor("palimpsa_app"), "SELECT 1");
+});
+
+test("works with an extension that the admin installed", async () => {
+  const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "CREATE EXTENSION pg_stat_statements SCHEMA public");
+  try {
+    await runMigrations(admin, testPasswords);
+  } finally {
+    await queryAs(admin, "DROP EXTENSION pg_stat_statements");
+  }
+});
+
+test("a new function is closed to every service", async () => {
+  const migrate = postgres.connectionFor("palimpsa_migrate");
+  await queryAs(
+    migrate,
+    `CREATE FUNCTION public.peek() RETURNS bigint LANGUAGE sql SECURITY DEFINER
+     AS 'SELECT count(*) FROM public.backup_run'`,
+  );
+  try {
+    await runMigrations(postgres.connectionFor("postgres"), testPasswords);
+    await expect(
+      queryAs(postgres.connectionFor("palimpsa_collab"), "SELECT peek()"),
+    ).rejects.toMatchObject({ code: "42501" });
+  } finally {
+    await queryAs(migrate, "DROP FUNCTION public.peek()");
+  }
+});
+
+// Waiting longer would block everyone who uses the table.
+test("gives up on a table that stays locked", async () => {
+  await withEmptyDatabase(async (client) => {
+    await migrateTables(client, migrationsFolder("a"));
+    const other = new Client({
+      ...postgres.connectionFor("postgres"),
+      database: "other",
+    });
+    await other.connect();
+    try {
+      await other.query("BEGIN; SELECT * FROM a");
+      const folder = migrationsFolder("a", "b");
+      writeFileSync(join(folder, "b.sql"), "ALTER TABLE a ADD COLUMN b int");
+      await expect(migrateTables(client, folder)).rejects.toMatchObject({
+        cause: { code: "55P03" },
+      });
+    } finally {
+      await other.end();
+    }
+  });
+}, 10_000);
+
 // After a rollback, pg-boss leaves the work of its newer version alone.
 test("doesn't wait for work that only a newer pg-boss can do", async () => {
   const admin = postgres.connectionFor("postgres");

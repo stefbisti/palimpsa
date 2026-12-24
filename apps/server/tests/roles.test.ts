@@ -90,6 +90,19 @@ describe("every user", () => {
       ).rejects.toMatchObject(denied);
     },
   );
+
+  test.each(["postgres", "template1"])(
+    "none can connect to the database %s",
+    async (name) => {
+      for (const user of users) {
+        const connection = { ...database.connectionFor(user), database: name };
+        await expect(
+          queryAs(connection, "SELECT 1"),
+          user,
+        ).rejects.toMatchObject(denied);
+      }
+    },
+  );
 });
 
 describe("palimpsa_app", () => {

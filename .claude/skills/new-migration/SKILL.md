@@ -25,7 +25,7 @@ The previous version keeps running against the new database during a deploy, and
 - **Add first, remove one release later.** To rename a column: add the new one, write both, move the data, read the new one. Remove the old one in the next release.
 - **Never edit or delete a merged migration.** Fix it with a new one.
 - **Yours must be the newest.** Drizzle skips a migration that's older than the last one it ran, so `migrate.ts` refuses to start then. If two branches conflict, take `dev`'s `db/migrations/`, delete your own migration file and generate it again.
-- **The one exception: a hotfix with a migration.** Generate the hotfix's migration last, just before it merges. It now comes after migrations that are in `dev` but not in production, so production refuses those. When `main` is merged back into `dev`:
+- **The one exception: a hotfix with a migration.** Generate the hotfix's migration last, just before it merges, and merge no migration into `dev` until `main` is merged back. Otherwise staging can run that one first and refuse the hotfix on every deploy, and only a founder can repair its database. The hotfix comes after migrations that are in `dev` but not in production, so production refuses those. When `main` is merged back into `dev`:
   1. Take `main`'s whole `db/migrations/` folder, `meta/` included, and keep the merged `schema.ts`.
   2. Run `db:generate` once. It writes one new migration with everything that isn't in `main` yet. Copy over any SQL that was added by hand.
   3. Staging already ran the old ones, so make the new SQL safe to repeat: `IF NOT EXISTS`, and `DROP CONSTRAINT IF EXISTS` before an `ADD CONSTRAINT`.
@@ -40,6 +40,6 @@ The previous version keeps running against the new database during a deploy, and
 | `palimpsa_worker`  | Background jobs                                      |
 | `palimpsa_migrate` | Owns every table. Only `migrate.ts` connects with it |
 
-`migrate.ts` applies `roles.ts` from scratch on every run, so a right you remove there is taken away. In a schema other than `public` and `pgboss`, add it to the `REVOKE` lines in `grantRights` first. That happens before the services restart, so remove it one release after the code stops using it. Never give a service rights on `pgboss.bam`: pg-boss runs what's in it as `palimpsa_migrate`.
+`migrate.ts` applies `roles.ts` from scratch on every run, so a right you remove there is taken away. This includes functions: a new one is closed to every service until it gets a `GRANT EXECUTE`. That happens before the services restart, so remove it one release after the code stops using it. Never give a service rights on `pgboss.bam`: pg-boss runs what's in it as `palimpsa_migrate`.
 
 Values from outside never go into SQL text. Use Drizzle's query builder, or `sql` with `${value}`.

@@ -9,6 +9,7 @@ import bossPackage from "pg-boss/package.json" with { type: "json" };
 import type { DbConnection } from "./db/client.js";
 import {
   grantRights,
+  setPasswords,
   setUpUsers,
   userNames,
   type UserPasswords,
@@ -29,7 +30,8 @@ const QUEUE_WORK_DEADLINE_MS = 10 * 60_000;
 const defaultMigrationsFolder = join(import.meta.dirname, "db/migrations");
 
 /**
- * Brings the database up to date: users, tables, job queue, then rights. Safe
+ * Brings the database up to date: users, tables, job queue, rights, then
+ * passwords. Safe
  * to run again, also after it failed halfway.
  */
 export async function runMigrations(
@@ -43,19 +45,22 @@ export async function runMigrations(
     // A second run waits here until the first one disconnects.
     await client.query("SET lock_timeout = '15min'");
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
-    await setUpUsers(client, passwords);
+    await setUpUsers(client);
+    const { migrate: ownerPassword, ...servicePasswords } = passwords;
+    await setPasswords(client, { migrate: ownerPassword });
 
     const owner = {
       ...admin,
       user: userNames.migrate,
-      password: passwords.migrate,
+      password: ownerPassword,
     };
     await withClient(owner, (owned) => migrateTables(owned));
     await setUpQueue(owner);
     await withClient(owner, grantRights);
 
-    // Fails if this connection, and with it the lock, was lost on the way.
-    await client.query("SELECT 1");
+    // Last, because the services that run now still use the old passwords. This
+    // also fails if this connection, and with it the lock, was lost on the way.
+    await setPasswords(client, servicePasswords);
   });
 }
 
@@ -65,6 +70,8 @@ export async function migrateTables(
   migrationsFolder = defaultMigrationsFolder,
 ): Promise<void> {
   await refuseSkippedMigrations(client, migrationsFolder);
+  // While a migration waits for a table, everyone else waits behind it.
+  await client.query("SET lock_timeout = '5s'");
   await migrate(drizzle(client), { migrationsFolder });
 }
 
