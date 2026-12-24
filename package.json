@@ -12,8 +12,9 @@
     "check:lint": "eslint . --max-warnings 0",
     "check:format": "prettier --check .",
     "check:imports": "depcruise --config .dependency-cruiser.cjs .",
-    "check:test": "vitest run",
+    "check:test": "vitest run && node --test \".claude/hooks/*.test.mjs\"",
     "check:build": "pnpm -r --filter \"!@palimpsa/shared\" run build",
+    "test": "pnpm run check:test",
     "format": "prettier --write ."
   },
   "devDependencies": {
