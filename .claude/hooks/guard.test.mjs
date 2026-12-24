@@ -30,6 +30,8 @@ const plain = [
   "gh repo edit --visibility private",
   "gh workflow run release.yml",
   "gh release create v1.0.0",
+  "gh release new v1.0.0",
+  "gh variable remove X",
   "gh auth token",
   "tofu apply",
   "tofu -chdir=infra/tofu/envs/staging plan",
@@ -87,6 +89,23 @@ const disguised = [
   "gh -R stefbisti/palimpsa pr review 4 --approve",
   "gh pr -R stefbisti/palimpsa review 4 --approve",
   "gh secret --repo stefbisti/palimpsa list",
+  "gh pr --repo=stefbisti/palimpsa review 4 --approve",
+  "gh pr -Rstefbisti/palimpsa review 4 --approve",
+  "gh release --repo=stefbisti/palimpsa create v1.0.0",
+  "gh api -iX DELETE repos/stefbisti/palimpsa",
+  // Merges the confirmation prompt wouldn't recognise
+  "gh -R stefbisti/palimpsa pr merge 4 --squash",
+  "gh pr -R stefbisti/palimpsa merge 4",
+  "/opt/homebrew/bin/gh pr merge 4",
+  "bash -c 'gh pr merge 4'",
+  // More ways to push
+  "git push origin --tag",
+  "git push origin {main,dev}",
+  "echo main | xargs git push origin",
+  "time -p git push origin main",
+  "env -S 'git push origin main'",
+  "git commit -m $'it\\'s'; git push origin main",
+  "cmd //c git push origin main",
   "gh api -XPUT repos/stefbisti/palimpsa/rulesets/1",
   "gh api --method=DELETE repos/stefbisti/palimpsa",
   "gh api repos/stefbisti/palimpsa/pulls/4/reviews -fevent=APPROVE",
@@ -124,6 +143,18 @@ const allowed = [
   "tofu fmt -check",
   "tofu validate",
   "tofu test",
+  "tofu --version",
+  "tofu providers lock",
+  "gh auth --help",
+  "gh secret --help",
+  "gh pr merge 4 --squash",
+  "GH_PAGER= gh pr merge 4 --squash",
+  "git push origin vendor-update",
+  "git ls-files | xargs -0 grep -l ssh",
+  "git ls-files | xargs -I{} grep -n ansible {}",
+  "git ls-files | xargs -n 1 grep ssh",
+  "timeout -s KILL 30 grep ssh notes.md",
+  "names=(ssh scp)",
   "tofu init -backend=false",
   "tofu -chdir=infra/tofu/envs/staging validate",
   "ansible-lint infra/ansible",
@@ -142,11 +173,67 @@ for (const c of [...plain, ...disguised])
 for (const c of allowed)
   test(`allows: ${c}`, () => assert.equal(isBlocked(c), null));
 
+const powershellBlocked = [
+  "git push origin main",
+  "gh pr review 4 `\n  --approve",
+  "gh pr review 4 `\r\n  --approve",
+  "gh api repos/a/b/pulls/4/merge `\n  -X PUT",
+  "gh api repos/a/b/pulls/$(4)/merge -X PUT",
+  "$r = gh secret list",
+  "$r=gh secret list",
+  "$env:A = 1; git push origin main",
+  "try { git push origin main } catch { }",
+  "if ($?) {git push origin main}",
+  'Write-Output "a`nb"; git push origin main',
+  'Write-Output "$(gh secret list)"',
+  "Write-Output 'it''s'; git push origin main",
+  "C:\\Git\\bin\\git.exe push origin main",
+  '& "C:\\Program Files\\Git\\bin\\git.exe" push origin main',
+  "git push origin main 2>&1 | Out-Null",
+  "git push 2>$null origin main",
+  "GIT.EXE push origin main",
+  "Invoke-Expression 'git push origin main'",
+  "iex 'git push origin main'",
+  "Start-Process ssh a@b",
+  "Start-Process -FilePath git -ArgumentList 'push','origin','main'",
+  "cmd /c git push origin main",
+  "bash -c 'git push origin main'",
+  "pwsh -Command git push origin main",
+  "git push origin $branch",
+];
+
+const powershellAllowed = [
+  "git push `\n  -u origin feat/3-x",
+  "git push origin feat/3-x 2>&1 | Select-Object -Last 3",
+  "git commit -m @'\ndocs: rules\n\ngit push origin main is refused\n'@",
+  'git commit -m @"\ndocs: rules\n\ngit push origin main is refused\n"@',
+  "$ports = @{ ssh = 1; wg = 2 }",
+  "Get-Content C:\\Users\\a\\ssh",
+  "Select-String ssh docs\\*.md # ssh is only a word here",
+  "git stash drop stash@{0}",
+  "gh pr merge 4 --squash",
+  "Write-Output ${env:PATH}",
+  "Write-Output 'unterminated",
+];
+
+for (const c of powershellBlocked)
+  test(`blocks in PowerShell: ${c}`, () =>
+    assert.ok(isBlocked(c, "powershell")));
+for (const c of powershellAllowed)
+  test(`allows in PowerShell: ${c}`, () =>
+    assert.equal(isBlocked(c, "powershell"), null));
+
 const guard = fileURLToPath(new URL("./guard.mjs", import.meta.url));
 const runHook = (input) =>
   spawnSync(process.execPath, [guard], { input, encoding: "utf8" });
 const bash = (command) =>
   JSON.stringify({ tool_name: "Bash", tool_input: { command } });
+
+test("hook: reads commands from the PowerShell tool as PowerShell", () => {
+  const command = "gh pr review 4 `\n  --approve";
+  const input = { tool_name: "PowerShell", tool_input: { command } };
+  assert.equal(runHook(JSON.stringify(input)).status, 2);
+});
 
 test("hook: a blocked command exits 2 with the reason on stderr", () => {
   const result = runHook(bash("tofu apply"));
@@ -203,3 +290,16 @@ for (const tool of ["Bash", "PowerShell"]) {
       assert.ok(!denied(c)));
   }
 }
+
+for (const tool of ["Bash", "PowerShell"])
+  for (const c of ["gh pr merge 4 --squash", "gh issue delete 5 --yes"])
+    test(`managed settings ask first in ${tool}: ${c}`, () => {
+      const rules = managed.permissions.ask ?? [];
+      assert.ok(
+        rules.some(
+          (r) =>
+            r.startsWith(`${tool}(`) &&
+            matches(r.slice(tool.length + 1, -1), c),
+        ),
+      );
+    });

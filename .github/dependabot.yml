@@ -1,4 +1,4 @@
-# Weekly updates, one grouped pull request per ecosystem. Major versions come one by one.
+# Weekly updates. Minor and patch versions are grouped; major versions come one by one.
 # Never merged automatically. Some folders arrive in later tasks of the foundation plan; until
 # then Dependabot reports that it can't find them.
 version: 2

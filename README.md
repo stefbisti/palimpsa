@@ -47,9 +47,11 @@ If a tool isn't found, open a new terminal window. If `node --version` shows som
 
 ### 3. Sign your commits (founders)
 
-GitHub refuses to merge unsigned commits. In the `palimpsa` folder:
+GitHub refuses to merge unsigned commits. Your commit email is public, so use the private address GitHub gives you: Settings → Emails, ending in `@users.noreply.github.com`. In the `palimpsa` folder:
 
 ```bash
+git config user.name "Your name"
+git config user.email "YOUR-ADDRESS@users.noreply.github.com"
 ssh-keygen -t ed25519 -f ~/.ssh/palimpsa_signing -N "" -C "palimpsa commit signing"
 git config gpg.format ssh
 git config user.signingkey ~/.ssh/palimpsa_signing.pub
@@ -61,9 +63,9 @@ Copy the printed line to GitHub → Settings → SSH and GPG keys → New SSH ke
 
 ### 4. Set up Claude Code (founders)
 
-1. Install it: `brew install --cask claude-code` on a Mac, `winget install --exact --id Anthropic.ClaudeCode` on Windows.
+1. Install it: `brew install --cask claude-code` on a Mac, `winget install --exact --id Anthropic.ClaudeCode` on Windows. `claude --version` must show 2.1.295 or later: older versions let commands through when the guard can't run.
 2. Give it a limited GitHub token, never your full login: [foundation plan](docs/superpowers/plans/2026-12-23-foundation.md), Task 1, Step 6. The two founders' tokens differ.
-3. Read [claude-managed-settings.json](docs/operations/claude-managed-settings.json). It stops Claude from running forbidden commands, and Claude can't edit it once it's installed. It applies to **every** project on your computer, so Claude can't push to a `main` branch or use `ssh` anywhere else either.
+3. Read [claude-managed-settings.json](docs/operations/claude-managed-settings.json). It stops Claude from running forbidden commands, and Claude can't edit it once it's installed. It applies to **every** project on your computer: nowhere can Claude push to `main` or `dev`, use `ssh`, publish releases, write through `gh api`, run Ansible or `tofu apply`, or read `.env` files.
 4. Install it, from the `palimpsa` folder.
 
    **Mac**, in Terminal:
@@ -82,7 +84,10 @@ Copy the printed line to GitHub → Settings → SSH and GPG keys → New SSH ke
    Copy-Item docs\operations\claude-managed-settings.json "C:\Program Files\ClaudeCode\managed-settings.json"
    ```
 
-5. Restart Claude Code in the `palimpsa` folder and ask it to run `gh secret list`. It must be refused.
+5. Restart Claude Code and run `/status`. The **Setting sources** line must include `Enterprise managed settings (file)`. If it doesn't, the file is in the wrong place.
+6. Ask Claude to run `gh secret list`. It must be refused.
+
+Always start Claude Code in the `palimpsa` folder itself. In a subfolder such as `apps/web`, it doesn't load the project's guard.
 
 Repeat steps 4 and 5 whenever that file changes.
 
