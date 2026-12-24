@@ -13,9 +13,12 @@ const secretNames = "[\\w-]*(?:key|token|password|secret|authorization|cookie)";
 
 /** A field such as `token` or `DB_APP_PASSWORD`, at any depth. */
 const secretField = new RegExp(`^${secretNames}$`, "i");
-/** `?key=…` or `Bearer …` in text, such as an error message with an address. */
+/**
+ * `?key=…` or `Bearer …` in text, such as an error message with an address.
+ * The lookbehind keeps it fast: without it, a long `a-a-a-…` takes seconds.
+ */
 const secretText = new RegExp(
-  String.raw`(\b${secretNames}=|\bBearer\s+)[^&\s]+`,
+  String.raw`((?<![\w-])${secretNames}=|\bBearer\s+)[^&\s]+`,
   "gi",
 );
 
@@ -51,10 +54,10 @@ function removeSecrets(line: string): string {
  * secret. `/invites/abc` is logged as its route, `/invites/:token`,
  * and an address without a route isn't logged at all: it can be a mistyped one.
  */
-function describeRequest(request: FastifyRequest) {
+function describeRequest(request: Partial<FastifyRequest>) {
   return {
     method: request.method,
-    path: request.routeOptions.url ?? "(no route)",
+    path: request.routeOptions?.url ?? "(no route)",
     host: request.host,
     remoteAddress: request.ip,
   };

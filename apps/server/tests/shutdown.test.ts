@@ -1,7 +1,8 @@
 import { once } from "node:events";
-import { Agent, createServer, request } from "node:http";
+import { Agent, createServer, type IncomingMessage, request } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { text } from "node:stream/consumers";
+import { setTimeout } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { buildHttpServer } from "../src/platform/http.js";
 import { createShutdown } from "../src/platform/shutdown.js";
@@ -24,6 +25,13 @@ test("finishes requests on a kept-alive connection, then exits at once", async (
       },
     ],
   });
+  const exit = vi.fn();
+  const shutdown = createShutdown({
+    logger,
+    exit,
+    server: app.server,
+    close: () => app.close(),
+  });
   await app.listen({ host: "127.0.0.1", port: 0 });
   const { port } = app.server.address() as AddressInfo;
 
@@ -45,14 +53,8 @@ test("finishes requests on a kept-alive connection, then exits at once", async (
   const slow = get("/slow");
   await received.promise;
 
-  const exit = vi.fn();
   const started = Date.now();
-  const stopped = createShutdown({
-    logger,
-    exit,
-    server: app.server,
-    close: () => app.close(),
-  })();
+  const stopped = shutdown();
   // The connection must be busy at the moment the server starts closing.
   await vi.waitUntil(() => !app.server.listening);
   expect(exit).not.toHaveBeenCalled();
@@ -64,6 +66,34 @@ test("finishes requests on a kept-alive connection, then exits at once", async (
   expect(exit).toHaveBeenCalledExactlyOnceWith(0);
   expect(Date.now() - started).toBeLessThan(2_000);
 }, 15_000);
+
+test("a slow reader still gets a whole large answer", async () => {
+  const size = 5_000_000;
+  const server = createServer((_request, response) => {
+    response.end("a".repeat(size));
+  });
+  const exit = vi.fn();
+  const shutdown = createShutdown({
+    logger,
+    exit,
+    server,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+      }),
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+
+  const { port } = server.address() as AddressInfo;
+  const outgoing = request({ host: "127.0.0.1", port }).end();
+  const [response] = (await once(outgoing, "response")) as [IncomingMessage];
+  const stopped = shutdown();
+  await setTimeout(300); // several sweeps pass before the client reads on
+  expect(await text(response)).toHaveLength(size);
+  await stopped;
+  expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+});
 
 test("answers a request that arrives on an open connection while stopping", async () => {
   const received = Promise.withResolvers<null>();
@@ -96,7 +126,9 @@ test("answers a request that arrives on an open connection while stopping", asyn
   await vi.waitUntil(() => !app.server.listening);
   get("/late");
 
-  setTimeout(finish.resolve, 500, null);
+  void setTimeout(500).then(() => {
+    finish.resolve(null);
+  });
   const answers = await text(socket);
   await stopped;
   expect(answers).toContain("late");

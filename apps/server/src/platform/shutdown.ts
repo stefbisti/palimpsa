@@ -1,4 +1,5 @@
 import type { Server } from "node:http";
+import type { Socket } from "node:net";
 import type { Logger } from "./logger.js";
 
 /** Docker kills a container 10 seconds after asking it to stop. */
@@ -12,13 +13,19 @@ type ShutdownOptions = {
   exit: (code: number) => void;
 };
 
-/** Returns a function that closes the server once and ends the process. */
+/**
+ * Returns a function that closes the server once and ends the process. Call it
+ * before the server listens, so it knows about every open request.
+ */
 export function createShutdown({
   logger,
   server,
   close,
   exit,
 }: ShutdownOptions) {
+  const closeIdleConnections = trackConnections(server);
+  // Node also calls this itself when the server closes.
+  server.closeIdleConnections = closeIdleConnections;
   let started = false;
 
   return async () => {
@@ -32,9 +39,7 @@ export function createShutdown({
     }, DEADLINE_MS);
     // Closing drops only the connections that are idle right then. Caddy keeps
     // the others open after their request, which would hold us to the deadline.
-    const sweep = setInterval(() => {
-      server.closeIdleConnections();
-    }, 100);
+    const sweep = setInterval(closeIdleConnections, 100);
 
     let exitCode = 0;
     try {
@@ -46,6 +51,36 @@ export function createShutdown({
     clearTimeout(deadline);
     clearInterval(sweep);
     exit(exitCode);
+  };
+}
+
+/**
+ * Returns a function that closes the connections without an open request.
+ * Node's own version also cuts off answers that are still being sent.
+ */
+function trackConnections(server: Server) {
+  const openRequests = new Map<Socket, number>();
+
+  server.on("connection", (socket: Socket) => {
+    openRequests.set(socket, 0);
+    socket.once("close", () => openRequests.delete(socket));
+  });
+  server.on("request", ({ socket }, response) => {
+    const add = (change: number) => {
+      const open = openRequests.get(socket);
+      if (open !== undefined) openRequests.set(socket, open + change);
+    };
+    add(1);
+    response.once("close", () => {
+      add(-1);
+    });
+  });
+
+  // This includes websockets, so `close` must first say goodbye to those.
+  return () => {
+    for (const [socket, open] of openRequests) {
+      if (open === 0) socket.destroy();
+    }
   };
 }
 

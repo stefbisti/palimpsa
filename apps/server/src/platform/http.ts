@@ -130,6 +130,12 @@ function sendError(
   request: FastifyRequest,
   reply: FastifyReply,
 ) {
+  // The upload itself broke off. Nobody is left to read the answer.
+  if (error instanceof Error && error === request.raw.errored) {
+    request.log.info("the visitor left before the request was complete");
+    void reply.code(400).send();
+    return;
+  }
   const answer = toAppError(error);
   if (answer.statusCode >= 500) request.log.error(error);
   void reply.code(answer.statusCode).send(errorBody(answer));

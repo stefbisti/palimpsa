@@ -1,5 +1,6 @@
+import { type AddressInfo, connect } from "node:net";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { AppError } from "../src/platform/errors.js";
 import { buildHttpServer } from "../src/platform/http.js";
@@ -330,4 +331,22 @@ test.each([
   for (const line of logs.text().trim().split("\n")) {
     expect(() => JSON.parse(line) as unknown).not.toThrow();
   }
+});
+
+test("a visitor who leaves during an upload isn't logged as our error", async () => {
+  const { app, logs } = await start();
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  const socket = connect(
+    (app.server.address() as AddressInfo).port,
+    "127.0.0.1",
+  );
+  socket.write(
+    `POST /echo HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${origin}\r\n` +
+      'Content-Type: application/json\r\nContent-Length: 50\r\n\r\n{"na',
+  );
+  await vi.waitUntil(() => logs.text().includes("incoming request"));
+  socket.destroy();
+  await vi.waitUntil(() => logs.text().includes("the visitor left"));
+  await app.close();
+  expect(logs.text()).not.toContain('"level":50');
 });
