@@ -4,7 +4,6 @@ A place to write notes and publish them, at `palimpsa.app`. Two founders build i
 
 - **Design spec** (the authority): `docs/superpowers/specs/2026-12-22-palimpsa-design.md`. § below refers to it.
 - **Current plan:** `docs/superpowers/plans/2026-12-23-foundation.md`
-- **Decisions made since:** `docs/decisions/`
 - **Runbooks:** `docs/operations/`
 
 ## Commands

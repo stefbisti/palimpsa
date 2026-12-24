@@ -214,7 +214,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 **Files:**
 - Create: `CLAUDE.md`, `README.md`, `LICENSE`, `SECURITY.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/{feature,bug,config}.yml`
-- Create: `.claude/settings.json`, `.claude/hooks/guard.mjs`, `docs/operations/claude-managed-settings.json`, `docs/decisions/0001-foundation-findings.md`
+- Create: `.claude/settings.json`, `.claude/hooks/guard.mjs`, `docs/operations/claude-managed-settings.json`
 - Test: `.claude/hooks/guard.test.mjs`
 
 **Interfaces:**
@@ -265,7 +265,6 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - `dependabot.yml`: weekly, target `dev`, for npm, docker (each Dockerfile folder and `deploy/`), github-actions, gomod (`/deploy/caddy`) and opentofu (each env folder). Minor and patch updates grouped, with a 3-day cooldown and the commit prefix `chore`.
   - Pull request template: What changed, Why, How it was tested, and a security checklist with one line per bullet of §9.3.
   - Labels are listed in `docs/operations/github-setup.md`: `feature`, `bug`, `security`, `infra`, `docs`, `founder`, `1.0`, `1.1`.
-  - `docs/decisions/0001-foundation-findings.md`: the findings table at the top of this plan, with the founders' answers.
 
 - [ ] **Step 8: Verify.** `node --test .claude/hooks/` and `pnpm check` pass.
 
@@ -1045,7 +1044,7 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
   - `CLAUDE.md` still matches the code;
   - both founders have opened both tunnels;
   - every 🔑 value is in both password managers;
-  - `docs/decisions/0001-foundation-findings.md` holds the answer to every DECIDE row.
+  - The findings table at the top of this plan holds the answer to every DECIDE row.
 
 - [ ] **Step 7: Commit** as `docs: add operations runbooks` and release `v0.1.2`.
 
