@@ -17,12 +17,13 @@ export const testPasswords = {
   migrate: "migrate-password",
 };
 
-/** A real, empty PostgreSQL in a container. */
-export async function startPostgres() {
+/** A real, empty PostgreSQL in a container, with extra options if needed. */
+export async function startPostgres(options: string[] = []) {
   const container = await new PostgreSqlContainer(image)
     .withDatabase("palimpsa")
     .withUsername("postgres")
     .withPassword("admin-password")
+    .withCommand(["postgres", ...options])
     .start();
 
   /** `postgres` is the admin. The others exist once migrations have run. */

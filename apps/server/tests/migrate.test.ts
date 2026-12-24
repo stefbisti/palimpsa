@@ -17,7 +17,11 @@ let postgres: Awaited<ReturnType<typeof startPostgres>>;
 const folder = mkdtempSync(join(tmpdir(), "palimpsa-migrate-"));
 
 beforeAll(async () => {
-  postgres = await startPostgres();
+  // This extension keeps the text of every statement, once it's created.
+  postgres = await startPostgres([
+    "-c",
+    "shared_preload_libraries=pg_stat_statements",
+  ]);
   await runMigrations(postgres.connectionFor("postgres"), testPasswords);
 }, START_TIMEOUT_MS);
 afterAll(async () => {
@@ -254,6 +258,27 @@ test("a new function is closed to every service", async () => {
   }
 });
 
+// `grantRights` runs at the end, and a run can fail before that.
+test("a migration's function starts out closed", async () => {
+  await withEmptyDatabase(async (client) => {
+    const folder = migrationsFolder("a");
+    writeFileSync(
+      join(folder, "a.sql"),
+      "CREATE FUNCTION a() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    );
+    await migrateTables(client, folder);
+    // Like one that a pg-boss upgrade replaces: running services still use it.
+    await client.query(
+      "CREATE FUNCTION later() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    );
+    const { rows } = await client.query(
+      `SELECT has_function_privilege('palimpsa_app', 'a()', 'EXECUTE') AS a,
+         has_function_privilege('palimpsa_app', 'later()', 'EXECUTE') AS later`,
+    );
+    expect(rows).toEqual([{ a: false, later: true }]);
+  });
+});
+
 // Waiting longer would block everyone who uses the table.
 test("gives up on a table that stays locked", async () => {
   await withEmptyDatabase(async (client) => {
@@ -336,21 +361,45 @@ test("migrate.ts exits with 1 when it fails, without printing a password", async
   expect(exitCode).toBe(1);
 }, 30_000);
 
-test("passwords never reach PostgreSQL's log", async () => {
+test("PostgreSQL never sees a password, whatever it records", async () => {
   const admin = postgres.connectionFor("postgres");
+  await queryAs(admin, "CREATE EXTENSION pg_stat_statements");
   await queryAs(admin, "ALTER SYSTEM SET log_statement = 'all'");
-  await queryAs(admin, "ALTER SYSTEM SET log_min_duration_statement = 0");
-  await queryAs(admin, "ALTER SYSTEM SET log_transaction_sample_rate = 1");
   await queryAs(admin, "SELECT pg_reload_conf()");
   try {
-    await runMigrations(admin, { ...testPasswords, collab: "SECRET123" });
+    await runMigrations(admin, {
+      ...testPasswords,
+      migrate: "SECRET123",
+      collab: "SECRET123",
+    });
+    const statements = JSON.stringify(
+      await queryAs(admin, "SELECT query FROM pg_stat_statements"),
+    );
     await queryAs(admin, "SELECT 'end of the test'");
     const log = await postgres.logUntil("end of the test");
-    expect(log).toContain("GRANT CONNECT");
-    expect(log).not.toContain("SECRET123");
+    for (const text of [statements, log]) {
+      expect(text).toContain("ALTER ROLE palimpsa_collab PASSWORD");
+      expect(text).not.toContain("SECRET123");
+    }
   } finally {
     await queryAs(admin, "ALTER SYSTEM RESET ALL");
     await queryAs(admin, "SELECT pg_reload_conf()");
+    await queryAs(admin, "DROP EXTENSION pg_stat_statements");
     await runMigrations(admin, testPasswords);
   }
 });
+
+test.each(["", "pässword", "two\nlines"])(
+  "refuses %j as a password, before changing anything",
+  async (password) => {
+    const admin = postgres.connectionFor("postgres");
+    await expect(
+      runMigrations(admin, {
+        ...testPasswords,
+        migrate: "rotated",
+        worker: password,
+      }),
+    ).rejects.toThrow("The password of palimpsa_worker");
+    await queryAs(postgres.connectionFor("palimpsa_migrate"), "SELECT 1");
+  },
+);

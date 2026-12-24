@@ -1,3 +1,4 @@
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import type { ClientBase } from "pg";
 
 /** One database user per service, and one that owns the tables. */
@@ -71,28 +72,53 @@ export async function setUpUsers(admin: ClientBase): Promise<void> {
 /** Sets the passwords of the users given. Runs as the admin. */
 export async function setPasswords(
   admin: ClientBase,
-  passwords: Partial<UserPasswords>,
+  hashes: Partial<UserPasswords>,
 ): Promise<void> {
-  // PostgreSQL can log statements, and these hold passwords.
-  await admin.query(`
-    SET log_statement = 'none';
-    SET log_min_error_statement = 'panic';
-    SET log_min_duration_statement = -1;
-    SET log_min_duration_sample = -1;
-    SET log_transaction_sample_rate = 0;
-  `);
   await inTransaction(admin, async () => {
-    for (const [service, password] of Object.entries(passwords)) {
+    for (const [service, hash] of Object.entries(hashes)) {
       const name = userNames[service as keyof UserPasswords];
-      // `%L` lets PostgreSQL quote the password.
+      // `%L` lets PostgreSQL quote the value.
       await runEach(
         admin,
         `SELECT format('ALTER ROLE ${name} PASSWORD %L', $1::text) AS statement`,
-        [password],
+        [hash],
       );
     }
   });
-  await admin.query("RESET ALL");
+}
+
+/**
+ * Turns each password into the hash that PostgreSQL stores (SCRAM-SHA-256, RFC
+ * 5803). PostgreSQL takes a hash as it is, so it never sees the password, and
+ * can't write it to a log.
+ */
+export function hashPasswords(passwords: UserPasswords): UserPasswords {
+  return {
+    app: hashPassword(userNames.app, passwords.app),
+    collab: hashPassword(userNames.collab, passwords.collab),
+    worker: hashPassword(userNames.worker, passwords.worker),
+    migrate: hashPassword(userNames.migrate, passwords.migrate),
+  };
+}
+
+function hashPassword(user: string, password: string): string {
+  // Other characters would have to be normalized first.
+  if (!/^[ -~]+$/.test(password)) {
+    throw new Error(
+      `The password of ${user} must be plain letters, digits and symbols`,
+    );
+  }
+  const iterations = 4096;
+  const salt = randomBytes(16);
+  const salted = pbkdf2Sync(password, salt, iterations, 32, "sha256");
+  const sign = (text: string) =>
+    createHmac("sha256", salted).update(text).digest();
+  const storedKey = createHash("sha256").update(sign("Client Key")).digest();
+  const serverKey = sign("Server Key");
+  return (
+    `SCRAM-SHA-256$${String(iterations)}:${salt.toString("base64")}` +
+    `$${storedKey.toString("base64")}:${serverKey.toString("base64")}`
+  );
 }
 
 /** Runs as palimpsa_migrate, which owns every table. */

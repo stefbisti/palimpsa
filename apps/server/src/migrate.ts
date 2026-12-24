@@ -9,6 +9,7 @@ import bossPackage from "pg-boss/package.json" with { type: "json" };
 import type { DbConnection } from "./db/client.js";
 import {
   grantRights,
+  hashPasswords,
   setPasswords,
   setUpUsers,
   userNames,
@@ -31,13 +32,13 @@ const defaultMigrationsFolder = join(import.meta.dirname, "db/migrations");
 
 /**
  * Brings the database up to date: users, tables, job queue, rights, then
- * passwords. Safe
- * to run again, also after it failed halfway.
+ * passwords. Safe to run again, also after it failed halfway.
  */
 export async function runMigrations(
   admin: DbConnection,
   passwords: UserPasswords,
 ): Promise<void> {
+  const hashes = hashPasswords(passwords);
   // palimpsa_migrate can create functions in `public`. Without this, the admin
   // could run one of those instead of PostgreSQL's own.
   const safeAdmin = { ...admin, options: "-c search_path=pg_catalog" };
@@ -46,13 +47,13 @@ export async function runMigrations(
     await client.query("SET lock_timeout = '15min'");
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
     await setUpUsers(client);
-    const { migrate: ownerPassword, ...servicePasswords } = passwords;
-    await setPasswords(client, { migrate: ownerPassword });
+    const { migrate: ownerHash, ...serviceHashes } = hashes;
+    await setPasswords(client, { migrate: ownerHash });
 
     const owner = {
       ...admin,
       user: userNames.migrate,
-      password: ownerPassword,
+      password: passwords.migrate,
     };
     await withClient(owner, (owned) => migrateTables(owned));
     await setUpQueue(owner);
@@ -60,7 +61,7 @@ export async function runMigrations(
 
     // Last, because the services that run now still use the old passwords. This
     // also fails if this connection, and with it the lock, was lost on the way.
-    await setPasswords(client, servicePasswords);
+    await setPasswords(client, serviceHashes);
   });
 }
 
@@ -72,7 +73,16 @@ export async function migrateTables(
   await refuseSkippedMigrations(client, migrationsFolder);
   // While a migration waits for a table, everyone else waits behind it.
   await client.query("SET lock_timeout = '5s'");
+  // PostgreSQL lets everyone run a new function, and `grantRights` is too late
+  // if the run fails first. pg-boss's functions stay open while it's upgraded,
+  // because the services that run now use them.
+  await client.query(
+    "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC",
+  );
   await migrate(drizzle(client), { migrationsFolder });
+  await client.query(
+    "ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO PUBLIC",
+  );
 }
 
 /**
