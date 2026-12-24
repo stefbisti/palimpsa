@@ -109,11 +109,11 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 - [ ] **Step 2: Secure both GitHub accounts.** github.com → your picture → Settings → Password and authentication. Turn on two-factor authentication, then **Add a passkey**. Save the recovery codes in **both** founders' password managers.
 
-- [ ] **Step 3 (Stefan): Add the partner.** Repository → Settings → Collaborators → Add people → `PARTNER`. The partner accepts by email.
+- [x] **Step 3 (Stefan): Add the partner.** Repository → Settings → Collaborators → Add people → `PARTNER`. The partner accepts by email.
 
-- [ ] **Step 4 (Stefan): Create `dev`.** Repository → branch menu → View all branches → New branch → name `dev`, source `main`. Then Settings → General → Default branch → switch to `dev`.
+- [x] **Step 4 (Stefan): Create `dev`.** Repository → branch menu → View all branches → New branch → name `dev`, source `main`. Then Settings → General → Default branch → switch to `dev`.
 
-- [ ] **Step 5 (Stefan): Set merge options.** Settings → General → Pull Requests: tick only **Allow merge commits**, and tick **Automatically delete head branches**.
+- [x] **Step 5 (Stefan): Set merge options.** Settings → General → Pull Requests: tick only **Allow merge commits**, and tick **Automatically delete head branches**.
 
 - [ ] **Step 6: Create the limited token for Claude's terminal.**
   - **Stefan:** Settings → Developer settings → Fine-grained tokens. Check the current token against this list, or create `palimpsa-claude`: 90 days; Only select repositories → `palimpsa`; Contents, Issues, Pull requests: **Read and write**; Actions, Commit statuses: **Read-only**; nothing else.
@@ -138,11 +138,11 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
 - [ ] **Step 8: Create your push and server key.** Install Secretive (`brew install --cask secretive`), create a key named `palimpsa` that requires authentication, and follow its instructions for `~/.ssh/config`. Add the public key to GitHub as an **Authentication Key**. On Windows, use a key protected by Windows Hello.
 
-- [ ] **Step 9 (Stefan): Delete the old packages.** github.com/stefbisti?tab=packages. For each package whose name starts with `palimpsa-`, open it, confirm nothing uses it, then Package settings → Delete.
+- [x] **Step 9 (Stefan): Delete the old packages.** github.com/stefbisti?tab=packages. For each package whose name starts with `palimpsa-`, open it, confirm nothing uses it, then Package settings → Delete.
 
 - [ ] **Step 10 (Stefan): Set up mail.** Porkbun → `palimpsa.app` → Email → Forwarding. Forward `contact@palimpsa.app` to both founders. Send a test from an outside account and check that both receive it.
 
-- [ ] **Step 11: Claude verifies.**
+- [x] **Step 11: Claude verifies.**
 
   Run: `gh api repos/stefbisti/palimpsa --jq .default_branch`
   Expected: `dev`
@@ -163,14 +163,14 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 - Produces: package `@palimpsa/shared`, exporting `statusResponseSchema` and the type `StatusResponse = { status: "ok"; version: string }`.
 - Produces root scripts: `check`, `check:types`, `check:lint`, `check:format`, `check:imports`, `check:test`, `check:build`, `format`.
 
-- [ ] **Step 1: Create the workspace.** Use these values:
+- [x] **Step 1: Create the workspace.** Use these values:
   - `.node-version`: `26.15.1`. `package.json`: `"engines": {"node": ">=26.13 <27"}`, `"packageManager": "pnpm@12.30.1"`, `"private": true`, `"type": "module"`.
   - `pnpm-workspace.yaml`: packages `apps/*`, `packages/*`, `e2e`; `minimumReleaseAge: 4320`; `strictDepBuilds: true`; `allowBuilds: { esbuild: true }`, adding others only when an install fails without them; `saveExact: true`.
   - Dev tools: typescript 6.0.3, eslint 10, typescript-eslint 8, prettier 3, vitest 5, dependency-cruiser 18, @commitlint/cli 21 with config-conventional, lefthook 2, tsx 4. If the newest version is under three days old, take the one before it.
   - `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `verbatimModuleSyntax`, `module` and `moduleResolution` `nodenext`, `target` `es2024`.
   - ESLint uses `strictTypeChecked`.
 
-- [ ] **Step 2: Write the failing test.**
+- [x] **Step 2: Write the failing test.**
 
   ```ts
   import { expect, test } from "vitest";
@@ -187,26 +187,26 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   });
   ```
 
-- [ ] **Step 3: Run it.** `pnpm vitest run packages/shared`. Expected: FAIL, `statusResponseSchema` isn't exported.
+- [x] **Step 3: Run it.** `pnpm vitest run packages/shared`. Expected: FAIL, `statusResponseSchema` isn't exported.
 
-- [ ] **Step 4: Implement `statusResponseSchema`** with `z.strictObject` in `packages/shared/src/status.ts`, re-exported from `index.ts`. The package builds to `dist/` with `tsc`.
+- [x] **Step 4: Implement `statusResponseSchema`** with `z.strictObject` in `packages/shared/src/status.ts`, re-exported from `index.ts`. The package builds to `dist/` with `tsc`.
 
-- [ ] **Step 5: Wire up `pnpm check`.** It builds `packages/shared` first, then runs `check:types`, `check:lint`, `check:format`, `check:imports`, `check:test` and `check:build` in parallel (`pnpm run "/^check:/"`). Any failure fails the command.
+- [x] **Step 5: Wire up `pnpm check`.** It builds `packages/shared` first, then runs `check:types`, `check:lint`, `check:format`, `check:imports`, `check:test` and `check:build` in parallel (`pnpm run "/^check:/"`). Any failure fails the command.
 
-- [ ] **Step 6: Add the import rules** to `.dependency-cruiser.cjs`, all at severity `error`:
+- [x] **Step 6: Add the import rules** to `.dependency-cruiser.cjs`, all at severity `error`:
   - `no-circular`;
   - `apps/web` can't import `apps/server`, and the other way round;
   - `packages/shared` can't import from `apps/`;
   - a folder in `apps/server/src/modules/` imports another module only through its `index.ts`;
   - `platform/` and `db/` can't import from `modules/`.
 
-- [ ] **Step 7: Prove the rules bite.** Temporarily create `apps/server/src/probe.ts` and import it from a shared file. `pnpm check:imports` must fail and name the rule. Remove both.
+- [x] **Step 7: Prove the rules bite.** Temporarily create `apps/server/src/probe.ts` and import it from a shared file. `pnpm check:imports` must fail and name the rule. Remove both.
 
-- [ ] **Step 8: Add git hooks.** Lefthook `pre-commit`: gitleaks on staged files, Prettier and ESLint on staged files. `commit-msg`: commitlint, with `body-max-line-length` off, because Dependabot writes long lines. The README line for setup is `brew install gitleaks && pnpm install`.
+- [x] **Step 8: Add git hooks.** Lefthook `pre-commit`: gitleaks on staged files, Prettier and ESLint on staged files. `commit-msg`: commitlint, with `body-max-line-length` off, because Dependabot writes long lines. The README line for setup is `brew install gitleaks && pnpm install`.
 
-- [ ] **Step 9: Verify.** `pnpm check` exits 0. `git commit --allow-empty -m "bad message"` is refused by commitlint.
+- [x] **Step 9: Verify.** `pnpm check` exits 0. `git commit --allow-empty -m "bad message"` is refused by commitlint.
 
-- [ ] **Step 10: Commit** as `chore: set up pnpm workspace and checks`.
+- [x] **Step 10: Commit** as `chore: set up pnpm workspace and checks`.
 
 ---
 
