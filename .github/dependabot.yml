@@ -1,0 +1,92 @@
+# Weekly updates, one grouped pull request per ecosystem. Major versions come one by one.
+# Never merged automatically. Some folders arrive in later tasks of the foundation plan; until
+# then Dependabot reports that it can't find them.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /apps/web
+      - /apps/server
+      - /deploy/caddy
+      - /deploy/postgres
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gomod
+    directories:
+      - /deploy/caddy
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: opentofu
+    directories:
+      - /infra/tofu/envs/staging
+      - /infra/tofu/envs/production
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

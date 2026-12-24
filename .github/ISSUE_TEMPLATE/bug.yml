@@ -1,0 +1,28 @@
+name: Bug
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security problem?** Don't open an issue. Report it privately, as SECURITY.md explains."
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead. Leave out private notes, links with keys and passwords.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Browser and device
+      placeholder: Firefox 148 on Windows 11

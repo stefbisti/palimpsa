@@ -1,0 +1,9 @@
+# Both founders own everything, so every pull request needs the other founder's approval.
+* @stefbisti @Alexia-Soare
+
+# Repeated on purpose: these files decide what runs, where, and what Claude may do.
+/.github/ @stefbisti @Alexia-Soare
+/infra/ @stefbisti @Alexia-Soare
+/deploy/ @stefbisti @Alexia-Soare
+/.claude/ @stefbisti @Alexia-Soare
+/CLAUDE.md @stefbisti @Alexia-Soare
