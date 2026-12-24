@@ -220,7 +220,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 **Interfaces:**
 - Produces: `isBlocked(command: string): string | null`, exported by `guard.mjs`. It returns the reason, or `null` when the command is allowed. Run as a script, it's a `PreToolUse` hook for Bash that reads JSON on stdin and exits 2 with the reason on stderr when blocked.
 
-- [ ] **Step 1: Write the failing test** (`node --test`, added to `check:test`):
+- [x] **Step 1: Write the failing test** (`node --test`, added to `check:test`):
 
   ```js
   import test from "node:test";
@@ -248,17 +248,17 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   for (const c of allowed) test(`allows: ${c}`, () => assert.equal(isBlocked(c), null));
   ```
 
-- [ ] **Step 2: Run it.** `node --test .claude/hooks/`. Expected: FAIL, module not found.
+- [x] **Step 2: Run it.** `node --test .claude/hooks/`. Expected: FAIL, module not found.
 
-- [ ] **Step 3: Implement `guard.mjs`** with no dependencies. Split the command on `&&`, `||`, `;`, `|` and newlines outside quotes, then test each part's words. A bare `git push` is allowed here because the branch rules stop it on `main` and `dev`. Block every `gh api` call that writes: a method other than GET, any field or `--input` without an explicit GET, and `graphql`. This matters: GitHub would let Claude's token approve or merge the other founder's pull request, so these rules are what stops it (§14.5).
+- [x] **Step 3: Implement `guard.mjs`** with no dependencies. Split the command on `&&`, `||`, `;`, `|` and newlines outside quotes, then test each part's words. A bare `git push` is allowed here because the branch rules stop it on `main` and `dev`. Block every `gh api` call that writes: a method other than GET, any field or `--input` without an explicit GET, and `graphql`. This matters: GitHub would let Claude's token approve or merge the other founder's pull request, so these rules are what stops it (§14.5).
 
-- [ ] **Step 4: Write `.claude/settings.json`:** the hook, an `ask` rule for `gh pr merge` (§14.4 allows it only with a confirmation), and an allow list for `pnpm check`, `pnpm test`, `git status|diff|log|add|commit`, `gh pr view|create|list`, `gh issue *`, `tofu fmt`, `tofu validate`.
+- [x] **Step 4: Write `.claude/settings.json`:** the hook, an `ask` rule for `gh pr merge` (§14.4 allows it only with a confirmation), and an allow list for `pnpm check`, `pnpm test`, `git status|diff|log|add|commit`, `gh pr view|create|list`, `gh issue *`, `tofu fmt`, `tofu validate`.
 
-- [ ] **Step 5: Write `docs/operations/claude-managed-settings.json`:** the same blocked commands as `permissions.deny` rules, plus `Read` denied for `~/.ssh/**`, `~/.config/wireguard/**` and `**/.env*`. Check the format against the current Claude Code settings documentation first. Signing still works, because git reads the key, not Claude.
+- [x] **Step 5: Write `docs/operations/claude-managed-settings.json`:** the same blocked commands as `permissions.deny` rules, plus `Read` denied for `~/.ssh/**`, `~/.config/wireguard/**` and `**/.env*`. Check the format against the current Claude Code settings documentation first. Signing still works, because git reads the key, not Claude.
 
-- [ ] **Step 6: Write `CLAUDE.md`**, under 150 lines: commands; the §7.9 layout in short form; the §14.2 rules; the §14.4 table copied exactly, with the paragraph on what counts as a confirmation; git rules (§12.1); how a workflow reaches GitHub; a table of skills; and "When a founder corrects you, add the rule here".
+- [x] **Step 6: Write `CLAUDE.md`**, under 150 lines: commands; the §7.9 layout in short form; the §14.2 rules; the §14.4 table copied exactly, with the paragraph on what counts as a confirmation; git rules (§12.1); how a workflow reaches GitHub; a table of skills; and "When a founder corrects you, add the rule here".
 
-- [ ] **Step 7: Write the other files.**
+- [x] **Step 7: Write the other files.**
   - `LICENSE`: the official FSL-1.1-ALv2 text, copyright 2026 the Palimpsa authors.
   - `SECURITY.md`: report through GitHub's private vulnerability reporting. Abuse reports go to `contact@palimpsa.app`.
   - `CODEOWNERS`: `* @stefbisti @PARTNER`, then the same owners repeated for `/.github/`, `/infra/`, `/deploy/`, `/.claude/` and `/CLAUDE.md`.
@@ -266,9 +266,9 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - Pull request template: What changed, Why, How it was tested, and a security checklist with one line per bullet of §9.3.
   - Labels are listed in `docs/operations/github-setup.md`: `feature`, `bug`, `security`, `infra`, `docs`, `founder`, `1.0`, `1.1`.
 
-- [ ] **Step 8: Verify.** `node --test .claude/hooks/` and `pnpm check` pass.
+- [x] **Step 8: Verify.** `node --test .claude/hooks/` and `pnpm check` pass.
 
-- [ ] **Step 9: Commit** as `docs: add project rules and repository files` and `chore: block forbidden commands for Claude`.
+- [x] **Step 9: Commit** as `docs: add project rules and repository files` and `chore: block forbidden commands for Claude`.
 
 - [ ] **Step 10: FOUNDER (each, on their own machine). Postponed to Task 14 on 2026-12-24,** because the file limits Claude in every project on the computer. Until then, the hook is the only layer. Read the managed settings file, then:
 
@@ -300,7 +300,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - `GET /api/v1/status` returns `StatusResponse`. `GET /healthz` returns 204, for Docker only.
   - `createCollabServer(config: Config, logger: Logger): http.Server`, with `GET /collab/health` returning 204 and everything else 404. Plan 2 replaces its insides with Hocuspocus.
 
-- [ ] **Step 1: Write the failing tests.** Names and assertions:
+- [x] **Step 1: Write the failing tests.** Names and assertions:
   - `config`: "reads a value from X_FILE and trims the newline"; "throws when X and X_FILE are both set"; "names the missing variable in the error, never a value".
   - `status`: "GET /api/v1/status returns ok and the version", body equal to `{ status: "ok", version: "test" }`.
   - `http`, using `app.inject`:
@@ -313,15 +313,15 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
     - log lines never contain the values of `key`, `token`, `authorization` or `cookie`, tested with `/x?key=SECRET123`.
   - `collab`: "health is 204"; "a websocket upgrade is refused".
 
-- [ ] **Step 2: Run them.** `pnpm vitest run apps/server`. Expected: FAIL, modules missing.
+- [x] **Step 2: Run them.** `pnpm vitest run apps/server`. Expected: FAIL, modules missing.
 
-- [ ] **Step 3: Implement.** Use fastify, @fastify/helmet, @fastify/rate-limit (300 requests a minute per IP address; IPv6 grouped by /64) and fastify-type-provider-zod, which needs `@fastify/swagger` and `openapi-types` as peers. Trust `X-Forwarded-For` only from the `edge` network, `172.30.0.0/24` (Task 9). `NODE_ENV=production` refuses to start without `PALIMPSA_DOMAIN`. On SIGTERM each entry point stops accepting, finishes requests and exits within 10 seconds.
+- [x] **Step 3: Implement.** Use fastify, @fastify/helmet, @fastify/rate-limit (300 requests a minute per IP address; IPv6 grouped by /64) and fastify-type-provider-zod, which needs `@fastify/swagger` and `openapi-types` as peers. Trust `X-Forwarded-For` only from the `edge` network, `172.30.0.0/24` (Task 9). `NODE_ENV=production` refuses to start without `PALIMPSA_DOMAIN`. On SIGTERM each entry point stops accepting, finishes requests and exits within 10 seconds.
 
-- [ ] **Step 4: Run them again.** Expected: PASS. Then `pnpm check`.
+- [x] **Step 4: Run them again.** Expected: PASS. Then `pnpm check`.
 
-- [ ] **Step 5: Write the skill `new-endpoint`.** Frontmatter `name` and `description` ("Use when adding or changing an HTTP endpoint"). Body, under 60 lines: schema in `packages/shared` first, failing `inject` test, `routes.ts` in the module, register in `app.ts`, which errors to throw, rate limit choice, `pnpm check`. Link to `modules/status/routes.ts` as the reference and copy no code from it.
+- [x] **Step 5: Write the skill `new-endpoint`.** Frontmatter `name` and `description` ("Use when adding or changing an HTTP endpoint"). Body, under 60 lines: schema in `packages/shared` first, failing `inject` test, `routes.ts` in the module, register in `app.ts`, which errors to throw, rate limit choice, `pnpm check`. Link to `modules/status/routes.ts` as the reference and copy no code from it.
 
-- [ ] **Step 6: Commit** as `feat: add server with status endpoint` and `docs: add new-endpoint skill`.
+- [x] **Step 6: Commit** as `feat: add server with status endpoint` and `docs: add new-endpoint skill`.
 
 ---
 
@@ -1061,3 +1061,8 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
 | Reading view, its own security policy, uptime check on a reading page | 4 |
 | Local S3 store that replaces MinIO, bucket access from `app`, removing `ALLOW_EMPTY` | 5 |
 | Admin stats page, `abuse.md`, legal pages, privacy wording (finding 10, and no encryption at rest), `security.txt`, limiting outgoing traffic by name | 6 |
+
+Notes from Task 4 (#25) for these plans:
+
+- **Plan 2:** on shutdown, `platform/shutdown.ts` cuts every connection without an open request, websockets included. `collab`'s `close` must first save the documents and end its websockets, before the first sweep after 100 ms, or change how the sweep treats them.
+- **Plan 4:** `platform/http.ts` answers every host except the main one with a plain 404. The reading view must open this up for `<username>.palimpsa.app`, and only for its own routes: the API stays a 404 there.
