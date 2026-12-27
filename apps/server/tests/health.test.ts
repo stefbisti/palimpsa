@@ -1,3 +1,4 @@
+import { Client } from "pg";
 import type { PgBoss } from "pg-boss";
 import {
   afterAll,
@@ -120,6 +121,7 @@ describe("the health job", () => {
         },
         logger: logs.logger,
         jobId: "00000000-0000-4000-8000-000000000000",
+        signal: new AbortController().signal,
       },
     );
   const emails = () =>
@@ -225,6 +227,18 @@ describe("the health job", () => {
       ["The disk at /not-there can't be checked."],
     ]);
   });
+
+  test("a measurement that hangs is a problem, and hides no other", async () => {
+    const blocker = new Client(database.connectionFor("postgres"));
+    await blocker.connect();
+    try {
+      await blocker.query("BEGIN; LOCK TABLE backup_run");
+      await check({ DISK_PATHS: ["/not-there"] });
+    } finally {
+      await blocker.end();
+    }
+    expect(await emails()).toHaveLength(2);
+  }, 15_000);
 
   test("without anyone to email, it logs the problem", async () => {
     await check({ ALERT_EMAILS: [] });

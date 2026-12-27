@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createDb, databaseConnection } from "../src/db/client.js";
@@ -101,3 +103,20 @@ test("names every missing database field", () => {
     "DATABASE_HOST, DATABASE_USER, DATABASE_PASSWORD",
   );
 });
+
+test("gives up on a server that accepts connections but never answers", async () => {
+  const silent = createServer().listen(0, "127.0.0.1");
+  await once(silent, "listening");
+  const { port } = silent.address() as AddressInfo;
+  const { db, close } = createDb({
+    ...database.connectionFor("palimpsa_worker"),
+    host: "127.0.0.1",
+    port,
+  });
+  try {
+    await expect(db.execute("SELECT 1")).rejects.toThrow();
+  } finally {
+    await close();
+    silent.close();
+  }
+}, 13_000);

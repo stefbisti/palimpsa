@@ -37,7 +37,7 @@ export function createSendEmail(url = brevoUrl) {
   return defineJob({
     name: "send-email",
     schema: emailSchema,
-    async handler(email, { config, logger, jobId }) {
+    async handler(email, { config, logger, jobId, signal }) {
       const settings = emailSettings(config);
       const { template, to } = email;
       const { subject, text } = renderEmail(email, config.PALIMPSA_DOMAIN);
@@ -63,7 +63,7 @@ export function createSendEmail(url = brevoUrl) {
           headers: { idempotencyKey: jobId },
         }),
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
       });
       if (response.ok) {
         await response.body?.cancel();

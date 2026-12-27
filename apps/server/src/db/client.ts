@@ -18,7 +18,8 @@ export function createDb(connection: DbConnection): {
   db: Database;
   close: () => Promise<void>;
 } {
-  const pool = new Pool(connection);
+  // Otherwise a server that never answers keeps a service waiting for minutes.
+  const pool = new Pool({ ...connection, connectionTimeoutMillis: 10_000 });
   // Without these listeners, a lost connection would end the process. The pool
   // only listens to idle ones itself. The query that needs it still fails.
   pool.on("error", () => undefined);

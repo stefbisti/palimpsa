@@ -65,7 +65,6 @@ beforeAll(async () => {
   const worker = database.connectionFor("palimpsa_worker");
   connection = createDb(worker);
   boss = createBoss(worker, logs.logger);
-  await boss.start();
   await runJobs([sendEmail], {
     db: connection.db,
     boss,
@@ -156,6 +155,7 @@ test("EMAIL_MODE=log sends nothing over the network", async () => {
       config: { ...config, EMAIL_MODE: "log" },
       logger: logs.logger,
       jobId: "00000000-0000-4000-8000-000000000000",
+      signal: new AbortController().signal,
     });
     expect(fetched).not.toHaveBeenCalled();
   } finally {

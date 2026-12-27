@@ -1,6 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { createBoss } from "../src/platform/queue.js";
 import { createWorker } from "../src/worker.js";
 import {
   queryAs,
@@ -62,6 +64,47 @@ test("answers its health check, runs a check that emails, and stops", async () =
     await worker.close();
   }
   expect(logs.text()).not.toMatch(/"level":(50|60)/);
+}, 30_000);
+
+test("a job that left the list isn't queued one last time", async () => {
+  const admin = database.connectionFor("postgres");
+  const { logger } = captureLogs();
+  const owner = createBoss(database.connectionFor("palimpsa_migrate"), logger, {
+    supervise: false,
+    schedule: false,
+  });
+  await owner.start();
+  await owner.createQueue("test-removed");
+  await owner.schedule("test-removed", "* * * * *", {}, { missed: "once" });
+  // As if the worker was down for an hour.
+  await queryAs(
+    admin,
+    `UPDATE pgboss.version SET cron_on = now() - interval '1 hour';
+     UPDATE pgboss.schedule SET created_on = now() - interval '2 hours',
+       updated_on = now() - interval '2 hours',
+       sent_on = now() - interval '2 hours'`,
+  );
+
+  const worker = createWorker(config, logger);
+  try {
+    await worker.start();
+    await vi.waitFor(
+      async () => {
+        const passed =
+          "SELECT FROM pgboss.version WHERE cron_on > now() - interval '1 minute'";
+        expect(await queryAs(admin, passed)).toHaveLength(1);
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    // The pass queues its jobs just after it has marked the time.
+    await delay(1_000);
+    const queued = "SELECT FROM pgboss.job WHERE name = 'test-removed'";
+    expect(await queryAs(admin, queued)).toEqual([]);
+  } finally {
+    await worker.close();
+    await owner.deleteQueue("test-removed");
+    await owner.stop();
+  }
 }, 30_000);
 
 test("refuses to start with a disk it can't measure", async () => {

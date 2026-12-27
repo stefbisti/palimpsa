@@ -4,21 +4,26 @@ export type DescribedError = {
   message: string;
   name?: unknown;
   code?: unknown;
-  stack?: unknown;
+  stack?: string | undefined;
   /** The error behind this one, such as why `fetch` failed. */
   reason?: { message: string; code?: unknown };
 };
 
 /**
  * The parts of an error that are safe to log and store. Leaves out PostgreSQL's
- * `detail`, which can show a whole row, and Drizzle's own message, which lists
- * the values of the query.
+ * `detail`, which can show a whole row, Drizzle's own message, which lists the
+ * values of the query, and the message about a value that PostgreSQL refused.
  */
 export function describeError(error: unknown): DescribedError {
   const source = unwrap(error);
   // pg-boss also reports plain objects, which aren't an `Error`.
   if (!hasMessage(source)) return { message: "an error without a message" };
-  const { message, name, code, stack } = source;
+  const { name, code } = source;
+  const message = safeMessage(source);
+  const stack =
+    typeof source.stack === "string"
+      ? source.stack.replace(source.message, () => message)
+      : undefined;
   const cause = unwrap(source.cause);
   return {
     message,
@@ -26,9 +31,15 @@ export function describeError(error: unknown): DescribedError {
     code,
     stack,
     ...(hasMessage(cause) && {
-      reason: { message: cause.message, code: cause.code },
+      reason: { message: safeMessage(cause), code: cause.code },
     }),
   };
+}
+
+/** Codes that start with 22 are about a value, and the message repeats it. */
+function safeMessage({ message, code }: { message: string; code?: unknown }) {
+  const isAboutValue = typeof code === "string" && /^22[0-9A-Z]{3}$/.test(code);
+  return isAboutValue ? `PostgreSQL refused a value (${code})` : message;
 }
 
 function unwrap(error: unknown): unknown {

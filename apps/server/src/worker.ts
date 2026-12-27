@@ -31,7 +31,6 @@ export function createWorker(config: Config, logger: Logger) {
       // Wrong settings should show now, not when an alert doesn't arrive.
       emailSettings(config);
       await Promise.all(config.DISK_PATHS.map(measureDisk));
-      await boss.start();
       await runJobs(jobs, { db, boss, config, logger });
       running = true;
     },

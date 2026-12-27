@@ -5,7 +5,10 @@ import { backupRun } from "../../db/schema.js";
 import type { Config } from "../../platform/config.js";
 import { describeError } from "../../platform/describe-error.js";
 import type { Logger } from "../../platform/logger.js";
+import { waitFor } from "../../platform/wait-for.js";
 import type { HealthInput, HealthProblem } from "./checks.js";
+
+const TIMEOUT_MS = 10_000;
 
 /**
  * Measures everything `evaluateHealth` needs. A part that can't be measured is a
@@ -25,7 +28,11 @@ export async function measureHealth(
     measure: () => Promise<T>,
   ): Promise<T> => {
     try {
-      return await measure();
+      return await waitFor(
+        measure(),
+        AbortSignal.timeout(TIMEOUT_MS),
+        "Measuring took too long",
+      );
     } catch (error) {
       logger.error({ code, err: describeError(error) }, "can't check health");
       failed.push({ code, message: `${what} can't be checked.` });

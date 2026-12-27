@@ -64,12 +64,13 @@ async function asOwner(run: (owner: PgBoss) => Promise<void>) {
 
 beforeAll(async () => {
   database = await startTestDatabase();
-  await asOwner((owner) => createQueues(owner, [greet, nightly]));
+  await asOwner(async (owner) => {
+    await createQueues(owner, [greet, nightly]);
+    await owner.schedule("test-greet", "0 0 * * *");
+  });
   const worker = database.connectionFor("palimpsa_worker");
   connection = createDb(worker);
   boss = createBoss(worker, logs.logger);
-  await boss.start();
-  await boss.schedule("test-greet", "0 0 * * *");
   await runJobs([greet, nightly], {
     db: connection.db,
     boss,
@@ -183,6 +184,38 @@ test("a failed job logs the cause behind its error", async () => {
   });
   expect(logs.text()).toContain("ECONNREFUSED");
 }, 15_000);
+
+test("a value that PostgreSQL refuses stays out of the log", async () => {
+  outcome = () =>
+    connection.db.execute(sql`SELECT ${"PRIVATE456"}::text::uuid`);
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["retry"]);
+  });
+  expect(logs.text()).toContain("22P02");
+  expect(logs.text()).not.toContain("PRIVATE456");
+}, 15_000);
+
+test("a job that never ends doesn't block the next one", async () => {
+  const setLimit = (seconds: number) =>
+    admin(`UPDATE pgboss.queue SET expire_seconds = ${String(seconds)}
+           WHERE name = 'test-greet'`);
+  await setLimit(1);
+  try {
+    outcome = () => new Promise(() => undefined);
+    await enqueue(boss, greet, { name: "Ada" });
+    await eventually(async () => {
+      expect(await states()).toEqual(["retry"]);
+    });
+    outcome = () => undefined;
+    await enqueue(boss, greet, { name: "Grace" });
+    await eventually(async () => {
+      expect(await states()).toContain("completed");
+    });
+  } finally {
+    await setLimit(900);
+  }
+}, 25_000);
 
 test("logs what's wrong when pg-boss itself fails", async () => {
   await admin("REVOKE UPDATE ON pgboss.job_common FROM palimpsa_worker");
