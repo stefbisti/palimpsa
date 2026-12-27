@@ -45,7 +45,7 @@ describe("the built app", () => {
 
   it("keeps keyboard focus visible in high-contrast mode", () => {
     // Forced colours remove shadows, so a ring needs a real outline as well.
-    expect(styles()).not.toContain(".outline-none");
+    expect(styles()).not.toContain("outline-none");
   });
 
   function styles() {
