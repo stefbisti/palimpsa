@@ -1,18 +1,26 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import {
+  createMemoryRouter,
+  type RouteObject,
+  RouterProvider,
+} from "react-router";
 import { vi } from "vitest";
+import { createQueryClient } from "@/lib/query-client";
 import { routes } from "@/router";
 
-/** Opens an address in the app. `queries` tells how its requests went. */
-export function openScreen(address: string) {
-  const queries = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+/**
+ * Opens an address in the app. `queries` tells how its requests went. A failed
+ * request isn't tried again, so tests don't have to wait.
+ */
+export function openScreen(address: string, screens: RouteObject[] = routes) {
+  const queries = createQueryClient();
+  const { queries: defaults } = queries.getDefaultOptions();
+  queries.setDefaultOptions({ queries: { ...defaults, retry: false } });
   render(
     <QueryClientProvider client={queries}>
       <RouterProvider
-        router={createMemoryRouter(routes, { initialEntries: [address] })}
+        router={createMemoryRouter(screens, { initialEntries: [address] })}
       />
     </QueryClientProvider>,
   );

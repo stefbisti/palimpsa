@@ -22,10 +22,14 @@ describe("the Not found screen", () => {
   it("leads to the homepage", async () => {
     serverAnswers({ status: "ok", version: "test" });
     openScreen("/nothing-here");
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
     fireEvent.click(screen.getByRole("link", { name: "Go to Palimpsa" }));
 
     expect(
       await screen.findByRole("heading", { name: /Notes anyone can open/ }),
     ).toBeTruthy();
+    // It opens at the top, also when the last screen was scrolled down.
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });

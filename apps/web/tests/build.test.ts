@@ -43,9 +43,14 @@ describe("the built app", () => {
     expect(config.build.assetsInlineLimit).toBe(0);
   });
 
+  it("lets the dev server reach the API", async () => {
+    const config = await resolveConfig({ root, logLevel: "error" }, "serve");
+    expect(config.server.proxy).toHaveProperty(["^/api/", "target"]);
+  });
+
   it("keeps keyboard focus visible in high-contrast mode", () => {
     // Forced colours remove shadows, so a ring needs a real outline as well.
-    expect(styles()).not.toContain("outline-none");
+    expect(styles()).not.toMatch(/outline-(none|0)\b/);
   });
 
   function styles() {

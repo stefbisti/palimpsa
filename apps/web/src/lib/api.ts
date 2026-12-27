@@ -16,6 +16,13 @@ export class ApiError extends Error {
   }
 }
 
+// `apiGet` throws nothing else, so a query's `error` has a `code`.
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: ApiError;
+  }
+}
+
 /** What the proxy in front of the server answers when the server is down. */
 const PROXY_STATUSES = [502, 503, 504];
 

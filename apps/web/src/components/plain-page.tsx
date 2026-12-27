@@ -17,7 +17,7 @@ export function PlainPage({
         Palimpsa
       </header>
       <main className="flex-1 py-20 sm:py-32">{children}</main>
-      <footer className="min-h-16 text-sm text-muted-foreground">
+      <footer className="min-h-16 text-sm wrap-anywhere text-muted-foreground">
         {footer}
       </footer>
     </div>

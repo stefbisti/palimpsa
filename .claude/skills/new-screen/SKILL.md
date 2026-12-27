@@ -10,12 +10,13 @@ Copy the pattern of the reference: [`routes/about.tsx`](../../../apps/web/src/ro
 ## Steps
 
 1. **Address.** Take it from §4.19 of the spec. If it isn't there, ask a founder.
-2. **Failing test.** In `apps/web/tests/<screen>.test.tsx`, open the address with `openScreen` and set the server's answer with `serverAnswers` or `serverIsDown`, from [`tests/helpers/screen.tsx`](../../../apps/web/tests/helpers/screen.tsx). Find things as a visitor does, by role and text. Cover every state below. To test a failed request, first wait until the query has failed, or the test passes before anything happened. Watch it fail.
-3. **Screen.** One file per screen in `apps/web/src/routes/`. It sets its own `<title>`, `Screen · Palimpsa`. Use `PlainPage` for a page of text. Use the `impeccable` skill for the layout.
-4. **Route.** Add it to `routes` in `router.tsx`, above `*`.
-5. **Reserved name.** Once `packages/shared` has the list of reserved names (§4.3), add a new top-level address to it, or someone could claim it as a note or username.
-6. **Look at it** in a real browser, at 390 and 1440 pixels wide, with the server running and stopped (below). Nothing may scroll sideways, and everything must work with the keyboard.
-7. **Check.** Run `pnpm check`.
+2. **Shared package.** Run `pnpm --filter @palimpsa/shared build`, also after each change in `packages/shared`: the web app imports the built files.
+3. **Failing test.** In `apps/web/tests/<screen>.test.tsx`, open the address with `openScreen` and set the server's answer with `serverAnswers` or `serverIsDown`, from [`tests/helpers/screen.tsx`](../../../apps/web/tests/helpers/screen.tsx). Find things as a visitor does, by role and text. Cover every state below. To test a failed request, first wait until the query has failed, or the test passes before anything happened. Watch it fail with `pnpm exec vitest run --project web <screen>`.
+4. **Screen.** One file per screen in `apps/web/src/routes/`. It sets its own `<title>`, `Screen · Palimpsa`. Use `PlainPage` for a page of text. Use the `impeccable` skill for the layout.
+5. **Route.** Add it to the `children` in `router.tsx`, above `*`. There it also gets the crash screen, and opens at the top.
+6. **Reserved name.** Once `packages/shared` has the list of reserved names (§4.3), add a new top-level address to it, or someone could claim it as a note or username.
+7. **Look at it** in a real browser, at 390 and 1440 pixels wide, with the server running and stopped (below). Nothing may scroll sideways, and everything must work with the keyboard.
+8. **Check.** Run `pnpm check`.
 
 ## Data
 
@@ -23,12 +24,25 @@ Get it with `apiGet(path, schema)` inside `useQuery`, with the schema from `pack
 
 `apiGet` only ever throws an `ApiError`. Decide on its `code`, never on a message: it is the server's own, `unreachable` (the server or the connection is down) or `invalid_response`.
 
+```tsx
+const thing = useQuery({
+  queryKey: ["thing"],
+  queryFn: () => apiGet("/api/v1/thing", thingResponseSchema),
+});
+
+// Data first: what's on screen stays there when a later request fails.
+if (thing.data) return <h1>{thing.data.title}</h1>;
+if (thing.error?.code === "not_found") return <NotFound />;
+if (thing.error) return <p>…</p>;
+return <p>Loading…</p>;
+```
+
 ## States
 
 Decide what each screen shows in all four, and test them:
 
 - **Loading:** the page's frame is already there, and nothing jumps when the data arrives.
-- **Error:** say what went wrong and what to do. If the page works without the data, as About does without its version, leave it out quietly. `useQuery` tries again three times over about 7 seconds before it reports an error.
+- **Error:** say what went wrong and what to do. If the page works without the data, as About does without its version, leave it out quietly. A refusal from the server arrives at once. When the server can't be reached, `useQuery` tries again three times, for about 7 seconds, before it reports an error.
 - **Empty:** say what will be here and how to start.
 - **Data:** also with very long and very short text.
 
@@ -47,7 +61,7 @@ It blocks inline scripts, inline `<style>` and `style="…"` in HTML, `eval`, `d
 
 ## Run it
 
-In two terminals, after `pnpm --filter @palimpsa/shared build`:
+In two terminals, after building the shared package (step 2):
 
 ```bash
 pnpm exec tsx apps/server/src/app.ts
