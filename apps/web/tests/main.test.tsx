@@ -1,0 +1,29 @@
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("starts and checks answers without turning text into code", async () => {
+  // The security policy forbids `new Function`, which Zod uses by default.
+  const madeCode = vi.fn();
+  const refuse = (_: unknown, ...rest: unknown[]) => {
+    madeCode(...rest);
+    throw new EvalError("refused by the security policy");
+  };
+  vi.stubGlobal(
+    "Function",
+    new Proxy(Function, { construct: refuse, apply: refuse }),
+  );
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(Response.json({ status: "ok", version: "test" })),
+  );
+  document.body.innerHTML = '<div id="root"></div>';
+  // Only now: Zod decides while loading, so no import above may load it.
+  await import("@/main");
+
+  expect(await screen.findByText("Version test")).toBeTruthy();
+  expect(madeCode).not.toHaveBeenCalled();
+});

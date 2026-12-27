@@ -1,3 +1,5 @@
+import type { ErrorResponse } from "@palimpsa/shared";
+
 /**
  * An error the client may see. Everything in it is sent as it is, so the
  * message must hold nothing internal. Any other error becomes a plain 500.
@@ -13,7 +15,7 @@ export class AppError extends Error {
   }
 }
 
-export function errorBody({ code, message }: AppError) {
+export function errorBody({ code, message }: AppError): ErrorResponse {
   return { error: { code, message } };
 }
 

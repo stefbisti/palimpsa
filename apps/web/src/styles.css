@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* The app is always light. Names follow shadcn/ui, so its components fit. */
+:root {
+  color-scheme: light;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.23 0.02 115);
+  --primary: oklch(0.44 0.1 118);
+  --primary-foreground: oklch(1 0 0);
+  --muted: oklch(0.96 0.01 115);
+  --muted-foreground: oklch(0.47 0.025 115);
+  --border: oklch(0.88 0.012 115);
+  --input: oklch(0.6 0.025 115);
+  --ring: oklch(0.62 0.13 118);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground;
+  }
+}

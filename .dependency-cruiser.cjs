@@ -83,7 +83,8 @@ module.exports = {
     exclude: { path: ["^\\.superpowers/"] },
     // Type-only imports count too.
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: "tsconfig.base.json" },
+    // The web app's, because it defines the `@/` alias.
+    tsConfig: { fileName: "apps/web/tsconfig.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
       conditionNames: ["import", "types", "default"],
