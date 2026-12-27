@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createDb, databaseConnection } from "../src/db/client.js";
@@ -101,3 +103,64 @@ test("names every missing database field", () => {
     "DATABASE_HOST, DATABASE_USER, DATABASE_PASSWORD",
   );
 });
+
+test("queries that hang give their connections back", async () => {
+  const blocker = createDb(database.connectionFor("postgres"));
+  const { db, close } = createDb(database.connectionFor("palimpsa_worker"), {
+    queryTimeoutMs: 300,
+  });
+  try {
+    await blocker.db.transaction(async (tx) => {
+      await tx.execute("LOCK TABLE backup_run");
+      // As many as the pool has connections.
+      const hanging = Array.from({ length: 10 }, () =>
+        db.select().from(backupRun).execute(),
+      );
+      const results = await Promise.allSettled(hanging);
+      expect(results.every(({ status }) => status === "rejected")).toBe(true);
+      await db.execute("SELECT 1");
+    });
+  } finally {
+    await close();
+    await blocker.close();
+  }
+});
+
+test("a transaction that hangs doesn't swallow what is written next", async () => {
+  const { db, close } = createDb(database.connectionFor("palimpsa_app"), {
+    queryTimeoutMs: 300,
+  });
+  try {
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute("SELECT pg_sleep(3)");
+      }),
+    ).rejects.toThrow();
+    await db.insert(setting).values({ key: "after", value: true });
+  } finally {
+    await close();
+  }
+  expect(
+    await queryAs(
+      database.connectionFor("palimpsa_app"),
+      "SELECT value FROM setting WHERE key = 'after'",
+    ),
+  ).toEqual([{ value: true }]);
+});
+
+test("gives up on a server that accepts connections but never answers", async () => {
+  const silent = createServer().listen(0, "127.0.0.1");
+  await once(silent, "listening");
+  const { port } = silent.address() as AddressInfo;
+  const { db, close } = createDb({
+    ...database.connectionFor("palimpsa_worker"),
+    host: "127.0.0.1",
+    port,
+  });
+  try {
+    await expect(db.execute("SELECT 1")).rejects.toThrow();
+  } finally {
+    await close();
+    silent.close();
+  }
+}, 13_000);

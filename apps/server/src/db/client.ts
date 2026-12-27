@@ -14,11 +14,25 @@ export type DbConnection = {
 
 export type Database = NodePgDatabase<typeof schema>;
 
-export function createDb(connection: DbConnection): {
+/** With `queryTimeoutMs`, PostgreSQL ends a query that takes longer. */
+export function createDb(
+  connection: DbConnection,
+  { queryTimeoutMs }: { queryTimeoutMs?: number } = {},
+): {
   db: Database;
   close: () => Promise<void>;
 } {
-  const pool = new Pool(connection);
+  // Otherwise a server that never answers keeps a service waiting for minutes.
+  const pool = new Pool({
+    ...connection,
+    connectionTimeoutMillis: 10_000,
+    ...(queryTimeoutMs !== undefined && {
+      statement_timeout: queryTimeoutMs,
+      // Only for a server that no longer answers. This one just stops waiting,
+      // so if it came first, a transaction would stay open on the connection.
+      query_timeout: queryTimeoutMs + 500,
+    }),
+  });
   // Without these listeners, a lost connection would end the process. The pool
   // only listens to idle ones itself. The query that needs it still fails.
   pool.on("error", () => undefined);

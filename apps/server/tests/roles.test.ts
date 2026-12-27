@@ -181,6 +181,14 @@ describe("palimpsa_worker", () => {
     await expect(as("palimpsa_worker", sql)).rejects.toMatchObject(denied);
   });
 
+  test("can see which WAL files wait for a backup, and nobody else can", async () => {
+    const sql = "SELECT name FROM pg_ls_archive_statusdir()";
+    await as("palimpsa_worker", sql);
+    for (const user of users.filter((name) => name !== "palimpsa_worker")) {
+      await expect(as(user, sql), user).rejects.toMatchObject(denied);
+    }
+  });
+
   test("can run a pg-boss job and look after the queues", async () => {
     const handled: unknown[] = [];
     const problems = await withBoss("palimpsa_worker", runner, async (boss) => {

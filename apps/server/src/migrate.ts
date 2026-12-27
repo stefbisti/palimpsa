@@ -15,12 +15,14 @@ import {
   userNames,
   type UserPasswords,
 } from "./db/roles.js";
+import { jobs } from "./jobs.js";
 import {
   type Config,
   loadConfig,
   loadMigrationPasswords,
 } from "./platform/config.js";
 import { createLogger } from "./platform/logger.js";
+import { createQueues } from "./platform/queue.js";
 
 /** Any number, as long as nothing else locks the same one. */
 const MIGRATION_LOCK = 20_261_224;
@@ -119,7 +121,7 @@ async function refuseSkippedMigrations(
   }
 }
 
-/** Installs or upgrades pg-boss. The services start it with `migrate: false`. */
+/** Installs or upgrades pg-boss, and creates the queues. The services start it with `migrate: false`. */
 async function setUpQueue(connection: DbConnection): Promise<void> {
   const errors: Error[] = [];
   const boss = new PgBoss({
@@ -131,6 +133,7 @@ async function setUpQueue(connection: DbConnection): Promise<void> {
   boss.on("error", (error) => errors.push(error));
   await boss.start();
   try {
+    await createQueues(boss, jobs);
     // An upgrade can leave slow work, such as building an index, for later.
     // No service has the rights to do it, so wait for it here.
     const deadline = Date.now() + QUEUE_WORK_DEADLINE_MS;

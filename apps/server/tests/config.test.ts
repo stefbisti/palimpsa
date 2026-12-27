@@ -24,7 +24,37 @@ test("fills in defaults outside production", () => {
     LOG_LEVEL: "info",
     DATABASE_PORT: 5432,
     DATABASE_NAME: "palimpsa",
+    ALERT_EMAILS: [],
+    BACKUPS_EXPECTED: true,
+    DISK_PATHS: ["/"],
   });
+});
+
+test("reads lists and booleans", () => {
+  expect(
+    loadConfig({
+      ALERT_EMAILS: "one@example.com, two@example.com,",
+      DISK_PATHS: "/,/probe/data",
+      BACKUPS_EXPECTED: "false",
+    }),
+  ).toMatchObject({
+    ALERT_EMAILS: ["one@example.com", "two@example.com"],
+    DISK_PATHS: ["/", "/probe/data"],
+    BACKUPS_EXPECTED: false,
+  });
+});
+
+test("a key with a second line is refused, without showing it", () => {
+  const load = () => loadConfig({ BREVO_API_KEY: "SECRET123\nline" });
+  expect(load).toThrow("BREVO_API_KEY");
+  expect(load).not.toThrow(/SECRET123/);
+});
+
+test("a mistyped address or boolean is refused, without showing it", () => {
+  const load = () =>
+    loadConfig({ ALERT_EMAILS: "SECRET123", BACKUPS_EXPECTED: "SECRET123" });
+  expect(load).toThrow(/ALERT_EMAILS.*BACKUPS_EXPECTED/);
+  expect(load).not.toThrow(/SECRET123/);
 });
 
 test.each(["\n", "\r\n"])(
