@@ -431,21 +431,21 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 - Consumes: `statusResponseSchema`, `GET /api/v1/status`.
 - Produces: `apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T>`, which throws `ApiError { status: number; code: string }`. Routes `/about` and a not-found screen for everything else. `/` shows About until plan 2 puts the editor there.
 
-- [ ] **Step 1: Write the failing tests.** (jsdom and Testing Library, dev only.)
+- [x] **Step 1: Write the failing tests.** (jsdom and Testing Library, dev only.)
   - About shows the heading "Notes anyone can open. Pages you own." and the paragraph "Open Palimpsa and start writing. Share the name, and anyone can join instantly. When you want more, claim your own space and make it public." Both come from §1.
   - About shows `Version test` in the footer when the API answers, and still shows the page with no version when it fails.
   - `apiGet` throws when the body doesn't match the schema.
   - An unknown address shows "Not found".
 
-- [ ] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 2: Run them.** Expected: FAIL.
 
-- [ ] **Step 3: Implement** with React Router, TanStack Query, Tailwind and shadcn/ui's Button. Use the `impeccable` skill for the layout, kept to one plain page. No inline scripts or styles, because the security policy blocks them. No outside fonts. Vite's dev server passes `/api` to port 3000.
+- [x] **Step 3: Implement** with React Router, TanStack Query, Tailwind and shadcn/ui's Button. Use the `impeccable` skill for the layout, kept to one plain page. No inline scripts or styles, because the security policy blocks them. No outside fonts. Vite's dev server passes `/api` to port 3000.
 
-- [ ] **Step 4: Verify.** Tests and `pnpm check` pass. `grep -c "<script>" apps/web/dist/index.html` prints `0`.
+- [x] **Step 4: Verify.** Tests and `pnpm check` pass. `grep -c "<script>" apps/web/dist/index.html` prints `0`.
 
-- [ ] **Step 5: Write the skill `new-screen`:** one file per screen in `routes/`, data through `apiGet` and TanStack Query, loading, error and empty states, a phone-width check, and the new top-level route added to the reserved names (§4.3) once plan 2 creates that list.
+- [x] **Step 5: Write the skill `new-screen`:** one file per screen in `routes/`, data through `apiGet` and TanStack Query, loading, error and empty states, a phone-width check, and the new top-level route added to the reserved names (§4.3) once plan 2 creates that list.
 
-- [ ] **Step 6: Commit** as `feat: add web app with About screen` and `docs: add new-screen skill`.
+- [x] **Step 6: Commit** as `feat: add web app with About screen` and `docs: add new-screen skill`.
 
 ---
 

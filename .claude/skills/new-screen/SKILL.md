@@ -1,0 +1,56 @@
+---
+name: new-screen
+description: Use when adding or changing a screen, a route or a component of the web app
+---
+
+# Add a screen
+
+Copy the pattern of the reference: [`routes/about.tsx`](../../../apps/web/src/routes/about.tsx), with its address in [`router.tsx`](../../../apps/web/src/router.tsx) and its test in [`tests/about.test.tsx`](../../../apps/web/tests/about.test.tsx).
+
+## Steps
+
+1. **Address.** Take it from §4.19 of the spec. If it isn't there, ask a founder.
+2. **Failing test.** In `apps/web/tests/<screen>.test.tsx`, open the address with `openScreen` and set the server's answer with `serverAnswers` or `serverIsDown`, from [`tests/helpers/screen.tsx`](../../../apps/web/tests/helpers/screen.tsx). Find things as a visitor does, by role and text. Cover every state below. To test a failed request, first wait until the query has failed, or the test passes before anything happened. Watch it fail.
+3. **Screen.** One file per screen in `apps/web/src/routes/`. It sets its own `<title>`, `Screen · Palimpsa`. Use `PlainPage` for a page of text. Use the `impeccable` skill for the layout.
+4. **Route.** Add it to `routes` in `router.tsx`, above `*`.
+5. **Reserved name.** Once `packages/shared` has the list of reserved names (§4.3), add a new top-level address to it, or someone could claim it as a note or username.
+6. **Look at it** in a real browser, at 390 and 1440 pixels wide, with the server running and stopped (below). Nothing may scroll sideways, and everything must work with the keyboard.
+7. **Check.** Run `pnpm check`.
+
+## Data
+
+Get it with `apiGet(path, schema)` inside `useQuery`, with the schema from `packages/shared`. Never call `fetch` in a screen. For a missing endpoint, use the `new-endpoint` skill first.
+
+`apiGet` only ever throws an `ApiError`. Decide on its `code`, never on a message: it is the server's own, `unreachable` or `invalid_response`.
+
+## States
+
+Decide what each screen shows in all four, and test them:
+
+- **Loading:** the page's frame is already there, and nothing jumps when the data arrives.
+- **Error:** say what went wrong and what to do. If the page works without the data, as About does without its version, leave it out quietly. `useQuery` tries again three times over about 7 seconds before it reports an error.
+- **Empty:** say what will be here and how to start.
+- **Data:** also with very long and very short text.
+
+Words that the spec doesn't give are a founder's choice: ask.
+
+## Components
+
+- shadcn/ui components go in `components/ui/`. Copy one in by hand from ui.shadcn.com, only when a screen needs it, and remove its `dark:` classes: the app is always light. A new runtime dependency needs a reason in the pull request.
+- Add variants to the existing `Button` instead of a second button. A link that looks like a button is a `Link` with `buttonVariants()`.
+- Use the colours named in `styles.css`, never a colour of your own.
+
+## The security policy
+
+It blocks inline scripts, inline `<style>` and `style="…"` in HTML, `eval`, `data:` addresses and anything from another site, including fonts. `tests/build.test.ts` checks the built page. Imports from our own code start with `@/`.
+
+## Run it
+
+In two terminals, after `pnpm --filter @palimpsa/shared build`:
+
+```bash
+pnpm exec tsx apps/server/src/app.ts
+pnpm --filter @palimpsa/web dev
+```
+
+Then open `http://localhost:5173`. Vite passes `/api` on to the server.
