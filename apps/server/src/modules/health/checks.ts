@@ -18,7 +18,7 @@ const MAX_DISK_PERCENT = 80;
 const MAX_BACKUP_AGE_HOURS = 26;
 const MAX_WAIT_MINUTES = 15;
 
-/** Decides what's wrong. Measuring happens in `job.ts`. */
+/** Decides what's wrong. Measuring happens in `measure.ts`. */
 export function evaluateHealth(input: HealthInput): HealthProblem[] {
   const problems: HealthProblem[] = [];
 

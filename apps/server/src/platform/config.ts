@@ -37,7 +37,11 @@ const configSchema = z
     // Only the worker uses these. It calls `emailSettings`, which refuses to
     // start when one it needs is missing.
     EMAIL_MODE: z.enum(["log", "brevo"]).optional(),
-    BREVO_API_KEY: z.string().optional(),
+    // `fetch` shows a key it can't put in a header in its error, so check first.
+    BREVO_API_KEY: z
+      .string()
+      .regex(/^[\w-]+$/, "must be letters, digits, - and _ on one line")
+      .optional(),
     ALERT_EMAILS: list.pipe(z.array(z.email())).default([]),
     BACKUPS_EXPECTED: z
       .enum(["true", "false"])

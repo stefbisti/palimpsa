@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createDb, databaseConnection } from "./db/client.js";
 import { jobs } from "./jobs.js";
 import { emailSettings } from "./modules/email/index.js";
-import { measureDisks } from "./modules/health/index.js";
+import { measureDisk } from "./modules/health/index.js";
 import { type Config, loadConfig } from "./platform/config.js";
 import { createLogger, type Logger } from "./platform/logger.js";
 import { createBoss, runJobs } from "./platform/queue.js";
@@ -30,7 +30,7 @@ export function createWorker(config: Config, logger: Logger) {
     start: async (): Promise<void> => {
       // Wrong settings should show now, not when an alert doesn't arrive.
       emailSettings(config);
-      await measureDisks(config.DISK_PATHS);
+      await Promise.all(config.DISK_PATHS.map(measureDisk));
       await boss.start();
       await runJobs(jobs, { db, boss, config, logger });
       running = true;

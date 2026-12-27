@@ -44,6 +44,12 @@ test("reads lists and booleans", () => {
   });
 });
 
+test("a key with a second line is refused, without showing it", () => {
+  const load = () => loadConfig({ BREVO_API_KEY: "SECRET123\nline" });
+  expect(load).toThrow("BREVO_API_KEY");
+  expect(load).not.toThrow(/SECRET123/);
+});
+
 test("a mistyped address or boolean is refused, without showing it", () => {
   const load = () =>
     loadConfig({ ALERT_EMAILS: "SECRET123", BACKUPS_EXPECTED: "SECRET123" });

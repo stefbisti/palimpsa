@@ -1,5 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDb } from "../src/db/client.js";
 import {
@@ -18,14 +19,14 @@ import {
 } from "./helpers/database.js";
 import { captureLogs, testConfig } from "./helpers/server.js";
 
-let outcome: () => void = () => undefined;
+let outcome: () => unknown = () => undefined;
 const handled = vi.fn();
 const greet = defineJob({
   name: "test-greet",
   schema: z.strictObject({ name: z.string() }),
   async handler(data, { jobId }) {
     handled(data, jobId);
-    outcome();
+    await outcome();
   },
 });
 const nightly = defineJob({
@@ -155,10 +156,55 @@ test("a failed job logs its reason, but not the row PostgreSQL shows", async () 
   expect(logs.text()).not.toContain("PRIVATE123");
 }, 15_000);
 
+test("a failed query logs why, but not its values", async () => {
+  outcome = () =>
+    connection.db.execute(sql`SELECT ${"PRIVATE123"} FROM nowhere`);
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["retry"]);
+  });
+  expect(logs.text()).toContain('relation \\"nowhere\\" does not exist');
+  expect(logs.text()).not.toContain("PRIVATE123");
+  const [row] = await admin("SELECT output::text FROM pgboss.job");
+  expect(row?.output).not.toContain("PRIVATE123");
+}, 15_000);
+
+// This is what `fetch` throws when it can't connect.
+test("a failed job logs the cause behind its error", async () => {
+  outcome = () => {
+    const cause = Object.assign(new AggregateError([]), {
+      code: "ECONNREFUSED",
+    });
+    throw new TypeError("fetch failed", { cause });
+  };
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["retry"]);
+  });
+  expect(logs.text()).toContain("ECONNREFUSED");
+}, 15_000);
+
+test("logs what's wrong when pg-boss itself fails", async () => {
+  await admin("REVOKE UPDATE ON pgboss.job_common FROM palimpsa_worker");
+  try {
+    await enqueue(boss, greet, { name: "Ada" });
+    await eventually(async () => {
+      expect(logs.text()).toContain("permission denied for table job_common");
+    });
+  } finally {
+    await admin("GRANT UPDATE ON pgboss.job_common TO palimpsa_worker");
+  }
+}, 15_000);
+
 test("schedules jobs with a cron, and forgets schedules nobody has", async () => {
   expect(
-    (await boss.getSchedules()).map(({ name, cron }) => ({ name, cron })),
-  ).toEqual([{ name: "test-nightly", cron: "0 3 * * *" }]);
+    (await boss.getSchedules()).map(({ name, cron, options }) => ({
+      name,
+      cron,
+      missed: (options as { missed?: string }).missed,
+    })),
+    // "once" catches up after a restart. The default skips to the next time.
+  ).toEqual([{ name: "test-nightly", cron: "0 3 * * *", missed: "once" }]);
 });
 
 test("changed retry settings reach a queue that exists", async () => {

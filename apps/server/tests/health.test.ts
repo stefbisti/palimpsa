@@ -199,11 +199,31 @@ describe("the health job", () => {
     }
   });
 
-  test("measures the disks it's told to", async () => {
-    await check({ BACKUPS_EXPECTED: false, DISK_PATHS: ["/"] });
-    await expect(
-      check({ BACKUPS_EXPECTED: false, DISK_PATHS: ["/not-there"] }),
-    ).rejects.toThrow("/not-there");
+  test("a disk it can't measure is a problem, and hides no other", async () => {
+    await check({ DISK_PATHS: ["/not-there"] });
+    const problems = (await emails()).map(
+      ({ data }) => (data as { problems: string[] }).problems,
+    );
+    expect(problems.toSorted()).toEqual([
+      ["No database backup has ever finished."],
+      ["The disk at /not-there can't be checked."],
+    ]);
+  });
+
+  test("a query that fails is a problem, and hides no other", async () => {
+    await admin("REVOKE SELECT ON backup_run FROM palimpsa_worker");
+    try {
+      await check({ DISK_PATHS: ["/not-there"] });
+    } finally {
+      await admin("GRANT SELECT ON backup_run TO palimpsa_worker");
+    }
+    const problems = (await emails()).map(
+      ({ data }) => (data as { problems: string[] }).problems,
+    );
+    expect(problems.toSorted()).toEqual([
+      ["The age of the last backup can't be checked."],
+      ["The disk at /not-there can't be checked."],
+    ]);
   });
 
   test("without anyone to email, it logs the problem", async () => {

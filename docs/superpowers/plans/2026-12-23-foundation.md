@@ -366,7 +366,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 ### Task 6: The job pattern and `new-job`
 
 **Files:**
-- Create: `apps/server/src/worker.ts`, `src/platform/queue.ts`, `src/modules/email/{index,send,templates}.ts`, `src/modules/health/{index,checks,job}.ts`, `src/jobs.ts`
+- Create: `apps/server/src/worker.ts`, `src/platform/{queue,describe-error}.ts`, `src/modules/email/{index,send,templates}.ts`, `src/modules/health/{index,checks,measure,job}.ts`, `src/jobs.ts`
 - Create: `.claude/skills/new-job/SKILL.md`
 - Test: `apps/server/tests/{health,email,queue,worker}.test.ts`
 

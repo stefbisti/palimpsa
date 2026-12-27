@@ -3,4 +3,5 @@ export {
   type HealthInput,
   type HealthProblem,
 } from "./checks.js";
-export { checkHealth, measureDisks } from "./job.js";
+export { checkHealth } from "./job.js";
+export { measureDisk } from "./measure.js";

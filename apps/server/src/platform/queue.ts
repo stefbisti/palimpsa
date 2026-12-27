@@ -2,6 +2,7 @@ import { type Db, type JobResult, PgBoss } from "pg-boss";
 import type { z } from "zod";
 import type { Database, DbConnection } from "../db/client.js";
 import type { Config } from "./config.js";
+import { describeError } from "./describe-error.js";
 import type { Logger } from "./logger.js";
 
 export type JobContext = {
@@ -132,7 +133,8 @@ export async function runJobs(
   for (const { name, cron } of jobs) {
     if (cron === undefined) continue;
     scheduled.add(name);
-    await boss.schedule(name, cron, {});
+    // Catches up after a restart. By default, a missed time is skipped.
+    await boss.schedule(name, cron, {}, { missed: "once" });
   }
   // A removed job would otherwise be queued forever, with nobody to run it.
   for (const { name, key } of await boss.getSchedules()) {
@@ -166,12 +168,4 @@ async function runJob(
       output: { message: err.message },
     };
   }
-}
-
-/** Without PostgreSQL's `detail`, which can show a whole row. */
-function describeError(error: unknown) {
-  if (!(error instanceof Error)) return { message: "not an Error" };
-  const { name, message, stack } = error;
-  const code = "code" in error ? error.code : undefined;
-  return { type: name, code, message, stack };
 }

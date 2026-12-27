@@ -5,7 +5,7 @@ description: Use when adding or changing a background job, a scheduled task or a
 
 # Add a background job
 
-Copy the pattern of the reference: [`modules/health/`](../../../apps/server/src/modules/health/), with its decisions in `checks.ts`, its job in `job.ts` and its tests in [`tests/health.test.ts`](../../../apps/server/tests/health.test.ts). `defineJob` and `enqueue` are in [`platform/queue.ts`](../../../apps/server/src/platform/queue.ts).
+Copy the pattern of the reference: [`modules/health/`](../../../apps/server/src/modules/health/), with its decisions in `checks.ts`, its measurements in `measure.ts`, its job in `job.ts` and its tests in [`tests/health.test.ts`](../../../apps/server/tests/health.test.ts). `defineJob` and `enqueue` are in [`platform/queue.ts`](../../../apps/server/src/platform/queue.ts).
 
 Tests start a real PostgreSQL, so Docker must be running.
 
