@@ -366,20 +366,20 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 ### Task 6: The job pattern and `new-job`
 
 **Files:**
-- Create: `apps/server/src/worker.ts`, `src/platform/queue.ts`, `src/modules/email/{index,send,templates}.ts`, `src/modules/health/{index,checks,job}.ts`
+- Create: `apps/server/src/worker.ts`, `src/platform/queue.ts`, `src/modules/email/{index,send,templates}.ts`, `src/modules/health/{index,checks,job}.ts`, `src/jobs.ts`
 - Create: `.claude/skills/new-job/SKILL.md`
-- Test: `apps/server/tests/{health,email,worker}.test.ts`
+- Test: `apps/server/tests/{health,email,queue,worker}.test.ts`
 
 **Interfaces:**
 - Consumes: `createDb`, `startTestDatabase`, `Config`.
 - Produces:
-  - `defineJob<T>(options: { name: string; schema: z.ZodType<T>; cron?: string; handler(data: T, ctx: JobContext): Promise<void> }): Job<T>` and `enqueue<T>(boss: PgBoss, job: Job<T>, data: T, options?: { dedupeKey?: string; dedupeSeconds?: number }): Promise<void>`. `JobContext = { db: Database; boss: PgBoss; config: Config; logger: Logger }`.
+  - `defineJob<T>(options: { name: string; schema: z.ZodType<T>; cron?: string; handler(data: T, ctx: JobContext): Promise<void> }): Job<T>` and `enqueue<T>(boss: PgBoss, job: Job<T>, data: T, dedupe?: { dedupeKey: string; dedupeSeconds: number }): Promise<void>`. `JobContext = { db: Database; boss: PgBoss; config: Config; logger: Logger; jobId: string }`.
   - `jobs: Job<unknown>[]`, the one list that `worker.ts` and `migrate.ts` both read.
   - `evaluateHealth(input: HealthInput): HealthProblem[]`, a pure function. `HealthInput = { now: Date; diskUsedPercent: Record<string, number>; lastBackupAt: Date | null; oldestUnarchivedWalSeconds: number | null; oldestPendingJobSeconds: number | null; backupsExpected: boolean }`. `HealthProblem = { code: "disk" | "backup" | "wal" | "queue"; message: string }`.
   - `sendEmail` job with data `{ template: "health-alert"; to: string[]; problems: string[] }`.
   - Config: `EMAIL_MODE` (`log` or `brevo`), `BREVO_API_KEY`, `ALERT_EMAILS` (comma separated), `BACKUPS_EXPECTED` (boolean), `DISK_PATHS` (comma separated).
 
-- [ ] **Step 1: Write the failing tests for `evaluateHealth`.** Limits: disk over 80%; last full or incremental backup over 26 hours old; WAL waiting over 15 minutes; job waiting over 15 minutes.
+- [x] **Step 1: Write the failing tests for `evaluateHealth`.** Limits: disk over 80%; last full or incremental backup over 26 hours old; WAL waiting over 15 minutes; job waiting over 15 minutes.
 
   ```ts
   const now = new Date("2027-01-10T12:00:00Z");
@@ -401,22 +401,22 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
     expect(codes({ oldestUnarchivedWalSeconds: 960 })).toEqual(["wal"]));
   ```
 
-- [ ] **Step 2: Write the failing integration tests.**
+- [x] **Step 2: Write the failing integration tests.**
   - "an old backup queues exactly one email across three checks in a row", one per problem code every 6 hours;
   - "Brevo returning 500 makes the job retry, and 400 fails it at once", against a local HTTP server;
   - "the API key and recipient addresses never appear in the log";
   - "`EMAIL_MODE=log` sends nothing over the network";
   - "job data that doesn't match its schema fails without calling the handler".
 
-- [ ] **Step 3: Run them.** Expected: FAIL.
+- [x] **Step 3: Run them.** Expected: FAIL.
 
-- [ ] **Step 4: Implement.** The health job runs on cron `*/15 * * * *`. Services start pg-boss with `migrate: false`. Email goes to `https://api.brevo.com/v3/smtp/email` with `fetch`, from `no-reply@palimpsa.app`, as plain text, with a 10-second timeout and 5 tries with backoff. The worker answers `GET /healthz` on `PORT`, returning 503 when pg-boss has stopped.
+- [x] **Step 4: Implement.** The health job runs on cron `*/15 * * * *`. Services start pg-boss with `migrate: false`. Email goes to `https://api.brevo.com/v3/smtp/email` with `fetch`, from `no-reply@palimpsa.app`, as plain text, with a 10-second timeout and 5 tries with backoff. The worker answers `GET /healthz` on `PORT`, returning 503 when pg-boss has stopped.
 
-- [ ] **Step 5: Run them again.** Expected: PASS. Then `pnpm check`.
+- [x] **Step 5: Run them again.** Expected: PASS. Then `pnpm check`.
 
-- [ ] **Step 6: Write the skill `new-job`:** define it with `defineJob`, add it to `jobs`, make it safe to run twice, test the pure part apart from the database part.
+- [x] **Step 6: Write the skill `new-job`:** define it with `defineJob`, add it to `jobs`, make it safe to run twice, test the pure part apart from the database part.
 
-- [ ] **Step 7: Commit** as `feat: add worker with health checks and email` and `docs: add new-job skill`.
+- [x] **Step 7: Commit** as `feat: add worker with health checks and email` and `docs: add new-job skill`.
 
 ---
 
