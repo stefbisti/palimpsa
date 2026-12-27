@@ -67,14 +67,14 @@ export async function startPostgres(options: string[] = []) {
 
 /** A real PostgreSQL with every migration, user and grant in place. */
 export async function startTestDatabase() {
-  const { connectionFor, stop } = await startPostgres();
+  const { connectionFor, exec, stop } = await startPostgres();
   try {
     await runMigrations(connectionFor("postgres"), testPasswords);
   } catch (error) {
     await stop();
     throw error;
   }
-  return { connectionFor, stop };
+  return { connectionFor, exec, stop };
 }
 
 /** Runs one statement as one user, and returns its rows. */

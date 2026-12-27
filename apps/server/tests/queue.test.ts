@@ -1,0 +1,212 @@
+import type { PgBoss } from "pg-boss";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { z } from "zod";
+import { createDb } from "../src/db/client.js";
+import {
+  createBoss,
+  createQueues,
+  defineJob,
+  enqueue,
+  type Job,
+  PermanentJobError,
+  runJobs,
+} from "../src/platform/queue.js";
+import {
+  queryAs,
+  startTestDatabase,
+  START_TIMEOUT_MS,
+} from "./helpers/database.js";
+import { captureLogs, testConfig } from "./helpers/server.js";
+
+let outcome: () => void = () => undefined;
+const handled = vi.fn();
+const greet = defineJob({
+  name: "test-greet",
+  schema: z.strictObject({ name: z.string() }),
+  async handler(data, { jobId }) {
+    handled(data, jobId);
+    outcome();
+  },
+});
+const nightly = defineJob({
+  name: "test-nightly",
+  schema: z.strictObject({}),
+  cron: "0 3 * * *",
+  async handler() {
+    // Only its schedule matters here.
+  },
+});
+
+let database: Awaited<ReturnType<typeof startTestDatabase>>;
+let connection: ReturnType<typeof createDb>;
+let boss: PgBoss;
+const logs = captureLogs();
+const admin = (sql: string) => queryAs(database.connectionFor("postgres"), sql);
+const states = async () =>
+  (await admin("SELECT state FROM pgboss.job WHERE name = 'test-greet'")).map(
+    (row) => row.state,
+  );
+
+async function asOwner(run: (owner: PgBoss) => Promise<void>) {
+  const owner = createBoss(
+    database.connectionFor("palimpsa_migrate"),
+    logs.logger,
+    { supervise: false, schedule: false },
+  );
+  await owner.start();
+  try {
+    await run(owner);
+  } finally {
+    await owner.stop();
+  }
+}
+
+beforeAll(async () => {
+  database = await startTestDatabase();
+  await asOwner((owner) => createQueues(owner, [greet, nightly]));
+  const worker = database.connectionFor("palimpsa_worker");
+  connection = createDb(worker);
+  boss = createBoss(worker, logs.logger);
+  await boss.start();
+  await boss.schedule("test-greet", "0 0 * * *");
+  await runJobs([greet, nightly], {
+    db: connection.db,
+    boss,
+    config: testConfig,
+    logger: logs.logger,
+  });
+}, START_TIMEOUT_MS);
+afterAll(async () => {
+  await boss.stop();
+  await connection.close();
+  await database.stop();
+});
+afterEach(async () => {
+  outcome = () => undefined;
+  handled.mockClear();
+  await admin("DELETE FROM pgboss.job");
+});
+
+const eventually = (check: () => Promise<void>) =>
+  vi.waitFor(check, { timeout: 10_000, interval: 100 });
+
+test("runs a job with its data and id", async () => {
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["completed"]);
+  });
+  const [row] = await admin("SELECT id FROM pgboss.job");
+  expect(handled).toHaveBeenCalledExactlyOnceWith({ name: "Ada" }, row?.id);
+}, 15_000);
+
+test("data that doesn't match its schema fails without calling the handler", async () => {
+  await boss.send("test-greet", { name: 42, note: "PRIVATE123" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["failed"]);
+  });
+  expect(handled).not.toHaveBeenCalled();
+  expect(logs.text()).toContain("test-greet");
+  expect(logs.text()).not.toContain("PRIVATE123");
+}, 15_000);
+
+test("refuses to queue data that doesn't match the schema", async () => {
+  await expect(
+    enqueue(boss, greet as Job<unknown>, { name: 42 }),
+  ).rejects.toThrow();
+  expect(await states()).toEqual([]);
+});
+
+test("an ordinary error is retried later, a permanent one never", async () => {
+  outcome = () => {
+    throw new Error("try again");
+  };
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["retry"]);
+  });
+  const [row] = await admin(
+    `SELECT retry_limit, start_after > now() + interval '10 seconds' AS later
+     FROM pgboss.job`,
+  );
+  expect(row).toEqual({ retry_limit: 4, later: true });
+
+  await admin("DELETE FROM pgboss.job");
+  outcome = () => {
+    throw new PermanentJobError("never again");
+  };
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["failed"]);
+  });
+}, 25_000);
+
+test("a failed job logs its reason, but not the row PostgreSQL shows", async () => {
+  outcome = () => {
+    throw Object.assign(new Error("duplicate key"), {
+      code: "23505",
+      detail: "Key (email)=(PRIVATE123) already exists.",
+    });
+  };
+  await enqueue(boss, greet, { name: "Ada" });
+  await eventually(async () => {
+    expect(await states()).toEqual(["retry"]);
+  });
+  expect(logs.text()).toContain("23505");
+  expect(logs.text()).not.toContain("PRIVATE123");
+}, 15_000);
+
+test("schedules jobs with a cron, and forgets schedules nobody has", async () => {
+  expect(
+    (await boss.getSchedules()).map(({ name, cron }) => ({ name, cron })),
+  ).toEqual([{ name: "test-nightly", cron: "0 3 * * *" }]);
+});
+
+test("changed retry settings reach a queue that exists", async () => {
+  await admin(
+    "UPDATE pgboss.queue SET retry_limit = 0 WHERE name = 'test-greet'",
+  );
+  await asOwner((owner) => createQueues(owner, [greet]));
+  expect(
+    await admin(
+      "SELECT retry_limit FROM pgboss.queue WHERE name = 'test-greet'",
+    ),
+  ).toEqual([{ retry_limit: 4 }]);
+});
+
+const once = { dedupeKey: "a", dedupeSeconds: 3600 };
+/** Queues a job that nobody works on, so its state stays as the test sets it. */
+const send = (options = once) => enqueue(boss, nightly, {}, options);
+const count = async () =>
+  (await admin("SELECT FROM pgboss.job WHERE name = 'test-nightly'")).length;
+
+test("a duplicate is dropped for the whole time, not per time slot", async () => {
+  await send();
+  await admin(
+    "UPDATE pgboss.job SET created_on = now() - interval '59 minutes'",
+  );
+  await send();
+  expect(await count()).toBe(1);
+  await admin(
+    "UPDATE pgboss.job SET created_on = now() - interval '61 minutes'",
+  );
+  await send();
+  expect(await count()).toBe(2);
+});
+
+test("another key isn't a duplicate", async () => {
+  await send();
+  await send({ ...once, dedupeKey: "b" });
+  expect(await count()).toBe(2);
+});
+
+test("a job that failed for good doesn't block the next one", async () => {
+  await send();
+  await admin("UPDATE pgboss.job SET state = 'failed'");
+  await send();
+  expect(await count()).toBe(2);
+});
+
+test("ten at the same moment queue one job", async () => {
+  await Promise.all(Array.from({ length: 10 }, () => send()));
+  expect(await count()).toBe(1);
+});

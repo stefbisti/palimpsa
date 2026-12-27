@@ -66,6 +66,10 @@ export async function setUpUsers(admin: ClientBase): Promise<void> {
     );
     await admin.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
     await admin.query("GRANT CREATE ON SCHEMA public TO palimpsa_migrate");
+    // Shows which WAL files still wait for a backup. Only an admin can grant it.
+    await admin.query(
+      "GRANT EXECUTE ON FUNCTION pg_ls_archive_statusdir() TO palimpsa_worker",
+    );
   });
 }
 

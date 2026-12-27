@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
+/** Values with commas between them. */
+const list = z.string().transform((text) =>
+  text
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== ""),
+);
+
 const configSchema = z
   .object({
     NODE_ENV: z
@@ -26,6 +34,16 @@ const configSchema = z
     DATABASE_NAME: z.string().default("palimpsa"),
     DATABASE_USER: z.string().optional(),
     DATABASE_PASSWORD: z.string().optional(),
+    // Only the worker uses these. It calls `emailSettings`, which refuses to
+    // start when one it needs is missing.
+    EMAIL_MODE: z.enum(["log", "brevo"]).optional(),
+    BREVO_API_KEY: z.string().optional(),
+    ALERT_EMAILS: list.pipe(z.array(z.email())).default([]),
+    BACKUPS_EXPECTED: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .default(true),
+    DISK_PATHS: list.default(["/"]),
   })
   .refine(
     (config) =>
