@@ -14,6 +14,8 @@ import { routes } from "@/router";
  * request isn't tried again, so tests don't have to wait.
  */
 export function openScreen(address: string, screens: RouteObject[] = routes) {
+  // jsdom has no scrolling.
+  vi.stubGlobal("scrollTo", vi.fn());
   const queries = createQueryClient();
   const { queries: defaults } = queries.getDefaultOptions();
   queries.setDefaultOptions({ queries: { ...defaults, retry: false } });

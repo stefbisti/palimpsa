@@ -30,11 +30,22 @@ const thing = useQuery({
   queryFn: () => apiGet("/api/v1/thing", thingResponseSchema),
 });
 
-// Data first: what's on screen stays there when a later request fails.
-if (thing.data) return <h1>{thing.data.title}</h1>;
+// Before the data: a query keeps its old data, also when the thing is deleted
+// or made private.
 if (thing.error?.code === "not_found") return <NotFound />;
-if (thing.error) return <p>…</p>;
-return <p>Loading…</p>;
+
+return (
+  <PlainPage title={`${thing.data?.title ?? "Thing"} · Palimpsa`}>
+    {/* Data before other errors: it stays on screen when the server is down. */}
+    {thing.data ? (
+      <h1>{thing.data.title}</h1>
+    ) : thing.error ? (
+      <p>…</p>
+    ) : (
+      <p>Loading…</p>
+    )}
+  </PlainPage>
+);
 ```
 
 ## States
@@ -42,7 +53,7 @@ return <p>Loading…</p>;
 Decide what each screen shows in all four, and test them:
 
 - **Loading:** the page's frame is already there, and nothing jumps when the data arrives.
-- **Error:** say what went wrong and what to do. If the page works without the data, as About does without its version, leave it out quietly. A refusal from the server arrives at once. When the server can't be reached, `useQuery` tries again three times, for about 7 seconds, before it reports an error.
+- **Error:** say what went wrong and what to do. Test that `not_found` replaces data that was already on screen. If the page works without the data, as About does without its version, leave it out quietly. A refusal from the server arrives at once. When the server can't be reached, `useQuery` tries again three times, for about 7 seconds, before it reports an error.
 - **Empty:** say what will be here and how to start.
 - **Data:** also with very long and very short text.
 
