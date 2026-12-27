@@ -181,14 +181,23 @@ describe("the health job", () => {
     expect(await problems()).toHaveLength(2);
   });
 
-  test("still emails when it can't forget the solved problems", async () => {
+  test("when it can't forget the solved problems, it emails and is tried again", async () => {
+    await check();
+    await admin("INSERT INTO backup_run (kind) VALUES ('full')");
     await admin("REVOKE UPDATE ON pgboss.job FROM palimpsa_worker");
     try {
-      await check();
+      // A failed job is what makes pg-boss try again.
+      await expect(check({ DISK_PATHS: ["/first"] })).rejects.toThrow();
     } finally {
       await admin("GRANT UPDATE ON pgboss.job TO palimpsa_worker");
     }
-    expect(await problems()).toEqual([noBackup]);
+    const unknownDisk = "The disk at /first can't be checked.";
+    expect(await problems()).toEqual([noBackup, unknownDisk]);
+
+    await check({ DISK_PATHS: ["/first"] });
+    await admin("DELETE FROM backup_run");
+    await check({ DISK_PATHS: ["/first"] });
+    expect(await problems()).toEqual([noBackup, unknownDisk, noBackup]);
   });
 
   test("a check that was given up on emails nobody", async () => {

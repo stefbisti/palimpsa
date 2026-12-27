@@ -1,4 +1,5 @@
 import type { PgBoss } from "pg-boss";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -285,7 +286,24 @@ test("a job that failed for good doesn't block the next one", async () => {
   expect(await count()).toBe(2);
 });
 
-test("ten at the same moment queue one job", async () => {
-  await Promise.all(Array.from({ length: 10 }, () => send()));
+test("two at the same moment queue one job", async () => {
+  const other = createDb(database.connectionFor("palimpsa_worker"));
+  try {
+    let second: Promise<void> | undefined;
+    await other.db.transaction(async (tx) => {
+      // The first one, halfway: it has the lock, and its job isn't visible yet.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('test-nightly'), hashtext('a'))`,
+      );
+      await tx.execute(
+        sql`INSERT INTO pgboss.job (name, singleton_key) VALUES ('test-nightly', 'a')`,
+      );
+      second = send();
+      await delay(500);
+    });
+    await second;
+  } finally {
+    await other.close();
+  }
   expect(await count()).toBe(1);
 });

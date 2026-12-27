@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { describeError } from "../../platform/describe-error.js";
 import { defineJob, enqueue, forgetDuplicates } from "../../platform/queue.js";
 import { sendEmail } from "../email/index.js";
 import { evaluateHealth } from "./checks.js";
@@ -35,21 +34,21 @@ export const checkHealth = defineJob({
         prefix: PREFIX,
         keep: open.map((key) => PREFIX + key),
       });
-    } catch (error) {
-      // The emails matter more. The next check tries this again.
-      logger.error({ err: describeError(error) }, "can't forget old alerts");
-    }
-    for (const { key, message } of problems) {
-      signal.throwIfAborted();
-      const email = {
-        template: "health-alert" as const,
-        to: config.ALERT_EMAILS,
-        problems: [message],
-      };
-      await enqueue(boss, sendEmail, email, {
-        dedupeKey: PREFIX + key,
-        dedupeSeconds: SIX_HOURS,
-      });
+    } finally {
+      // Also when that failed: the emails matter more. The job then still fails
+      // and is tried again, or a problem that comes back would look old.
+      for (const { key, message } of problems) {
+        signal.throwIfAborted();
+        const email = {
+          template: "health-alert" as const,
+          to: config.ALERT_EMAILS,
+          problems: [message],
+        };
+        await enqueue(boss, sendEmail, email, {
+          dedupeKey: PREFIX + key,
+          dedupeSeconds: SIX_HOURS,
+        });
+      }
     }
   },
 });

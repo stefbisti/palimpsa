@@ -373,7 +373,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 **Interfaces:**
 - Consumes: `createDb`, `startTestDatabase`, `Config`.
 - Produces:
-  - `defineJob<T>(options: { name: string; schema: z.ZodType<T>; cron?: string; handler(data: T, ctx: JobContext): Promise<void> }): Job<T>` and `enqueue<T>(boss: PgBoss, job: Job<T>, data: T, dedupe?: { dedupeKey: string; dedupeSeconds: number }): Promise<void>`. `JobContext = { db: Database; boss: PgBoss; config: Config; logger: Logger; jobId: string }`.
+  - `defineJob<T>(options: { name: string; schema: z.ZodType<T>; cron?: string; handler(data: T, ctx: JobContext): Promise<void> }): Job<T>` and `enqueue<T>(boss: PgBoss, job: Job<T>, data: T, dedupe?: { dedupeKey: string; dedupeSeconds: number }): Promise<void>`. `JobContext = { db: Database; boss: PgBoss; config: Config; logger: Logger; jobId: string; signal: AbortSignal }`.
   - `jobs: Job<unknown>[]`, the one list that `worker.ts` and `migrate.ts` both read.
   - `evaluateHealth(input: HealthInput): HealthProblem[]`, a pure function. `HealthInput = { now: Date; diskUsedPercent: Record<string, number>; lastBackupAt: Date | null; oldestUnarchivedWalSeconds: number | null; oldestPendingJobSeconds: number | null; backupsExpected: boolean }`. `HealthProblem = { code: "disk" | "backup" | "wal" | "queue"; key: string; message: string }`.
   - `sendEmail` job with data `{ template: "health-alert"; to: string[]; problems: string[] }`.

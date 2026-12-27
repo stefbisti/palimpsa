@@ -11,7 +11,7 @@ import { stopOnSignal } from "./platform/shutdown.js";
 /** Jobs that are still running after this are tried again later. */
 const STOP_TIMEOUT_MS = 7_000;
 
-/** Under the 10 seconds that each health measurement gets. */
+/** For `ctx.db`. Under the 10 seconds that each health measurement gets. */
 const QUERY_TIMEOUT_MS = 9_000;
 
 /** Runs background jobs. Its server only answers Docker's health check. */

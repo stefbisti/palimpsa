@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { createDb } from "../src/db/client.js";
 import { createBoss } from "../src/platform/queue.js";
 import { createWorker } from "../src/worker.js";
 import {
@@ -106,6 +107,36 @@ test("a job that left the list isn't queued one last time", async () => {
     await owner.stop();
   }
 }, 30_000);
+
+test("a check that hangs leaves no query behind", async () => {
+  const admin = database.connectionFor("postgres");
+  const logs = captureLogs();
+  const worker = createWorker(config, logs.logger);
+  const blocker = createDb(admin);
+  try {
+    await worker.start();
+    await blocker.db.transaction(async (tx) => {
+      await tx.execute("LOCK TABLE backup_run");
+      await worker.boss.send("check-health", {});
+      await vi.waitFor(
+        () => {
+          expect(logs.text()).toContain("can't check health");
+        },
+        { timeout: 20_000, interval: 100 },
+      );
+      expect(
+        await queryAs(
+          admin,
+          `SELECT query FROM pg_stat_activity
+           WHERE usename = 'palimpsa_worker' AND wait_event_type = 'Lock'`,
+        ),
+      ).toEqual([]);
+    });
+  } finally {
+    await blocker.close();
+    await worker.close();
+  }
+}, 40_000);
 
 test("refuses to start with a disk it can't measure", async () => {
   const worker = createWorker(

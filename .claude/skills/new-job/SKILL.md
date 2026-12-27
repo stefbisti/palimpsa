@@ -28,6 +28,7 @@ A job runs again when it fails, when the worker stops halfway, or when the conne
 ## Errors
 
 - **Any error is retried,** five tries in about 15 minutes. Throw `PermanentJobError` when trying again can't help.
+- **A query through `ctx.db` may take 9 seconds.** Split work that needs longer.
 - **Error messages are logged,** so never put personal data or a secret in one. Job data is never logged.
 - A job fails after 15 minutes, or 7 seconds after the worker is asked to stop. Pass `ctx.signal` to what can take long, such as `fetch`, so it really ends then.
 
