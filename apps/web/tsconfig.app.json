@@ -1,0 +1,17 @@
+{
+  // What runs in the browser. It can't see Node's types, such as `process`.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Vite bundles the app, so imports need no file extension.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+    // The import check reads this too.
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src"]
+}

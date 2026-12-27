@@ -3,7 +3,7 @@ import type { z } from "zod";
 
 /**
  * Why a request gave nothing we can use. `code` is the server's own, or
- * `unreachable` (then `status` is 0) or `invalid_response`.
+ * `unreachable` (`status` is 0, or the proxy's) or `invalid_response`.
  */
 export class ApiError extends Error {
   constructor(
@@ -15,6 +15,9 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+/** What the proxy in front of the server answers when the server is down. */
+const PROXY_STATUSES = [502, 503, 504];
 
 /** Gets an address such as `/api/v1/status` and checks what comes back. */
 export async function apiGet<T>(
@@ -40,6 +43,9 @@ function check<T>(response: Response, text: string, schema: z.ZodType<T>): T {
   try {
     return schema.parse(JSON.parse(text));
   } catch (cause) {
-    throw new ApiError(response.status, "invalid_response", { cause });
+    const code = PROXY_STATUSES.includes(response.status)
+      ? "unreachable"
+      : "invalid_response";
+    throw new ApiError(response.status, code, { cause });
   }
 }

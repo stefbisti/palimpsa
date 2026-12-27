@@ -38,6 +38,12 @@ describe("the dev server's proxy", () => {
     api.close();
   });
 
+  it("passes on only addresses under /api/", async () => {
+    // A note can be called "apiary".
+    const answer = await fetch(`${devAddress}/apiary`);
+    expect(await answer.text()).not.toContain("palimpsa.localhost");
+  });
+
   async function received(headers: Record<string, string> = {}) {
     const answer = await fetch(`${devAddress}/api/v1/thing`, {
       method: "POST",

@@ -1,16 +1,17 @@
 // @vitest-environment node
 import { fileURLToPath } from "node:url";
-import { build, type Rolldown } from "vite";
+import { build, resolveConfig, type Rolldown } from "vite";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /** What the security policy (spec §9.3) allows in the built page. */
 describe("the built app", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
   let files: Map<string, string>;
   let page: string;
 
   beforeAll(async () => {
     const result = (await build({
-      root: fileURLToPath(new URL("..", import.meta.url)),
+      root,
       mode: "production",
       logLevel: "error",
       build: { write: false },
@@ -33,8 +34,23 @@ describe("the built app", () => {
 
   it("loads nothing from other sites or from data addresses", () => {
     expect(page).not.toMatch(/(src|href)="(?!\/[^/])/);
-    const styles = [...files].filter(([name]) => name.endsWith(".css"));
-    expect(styles).not.toHaveLength(0);
-    for (const [, css] of styles) expect(css).not.toMatch(/url\(|@import/);
+    // Our own files, such as fonts, are fine: `url(/assets/…)`.
+    expect(styles()).not.toMatch(/url\(["']?(?!\/[^/])|@import/);
   });
+
+  it("never turns a small file into a data address", async () => {
+    const config = await resolveConfig({ root, logLevel: "error" }, "build");
+    expect(config.build.assetsInlineLimit).toBe(0);
+  });
+
+  it("keeps keyboard focus visible in high-contrast mode", () => {
+    // Forced colours remove shadows, so a ring needs a real outline as well.
+    expect(styles()).not.toContain(".outline-none");
+  });
+
+  function styles() {
+    const css = [...files].filter(([name]) => name.endsWith(".css"));
+    expect(css).not.toHaveLength(0);
+    return css.map(([, code]) => code).join("\n");
+  }
 });

@@ -47,9 +47,34 @@ describe("apiGet", () => {
 
   it("throws when a refusal isn't in the server's format", async () => {
     vi.stubGlobal("fetch", () =>
-      Promise.resolve(new Response("Bad gateway", { status: 502 })),
+      Promise.resolve(new Response("Oops", { status: 500 })),
     );
-    expect(await failure()).toEqual({ status: 502, code: "invalid_response" });
+    expect(await failure()).toEqual({ status: 500, code: "invalid_response" });
+  });
+
+  it.each([502, 503, 504])(
+    "knows a proxy's %i means that the server can't be reached",
+    async (status) => {
+      vi.stubGlobal("fetch", () =>
+        Promise.resolve(new Response("Bad gateway", { status })),
+      );
+      expect(await failure()).toEqual({ status, code: "unreachable" });
+    },
+  );
+
+  it("keeps the server's own code, also with a 503", async () => {
+    serverAnswers({ error: { code: "paused", message: "Paused" } }, 503);
+    expect(await failure()).toEqual({ status: 503, code: "paused" });
+  });
+
+  it("throws when the connection breaks halfway through the answer", async () => {
+    const broken = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError("network error"));
+      },
+    });
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(broken)));
+    expect(await failure()).toEqual({ status: 0, code: "unreachable" });
   });
 
   it("throws when the server can't be reached", async () => {

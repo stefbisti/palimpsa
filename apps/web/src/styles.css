@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Tailwind looks for class names only in this folder, not in the tests. */
+@import "tailwindcss" source("./");
 
 /* The app is always light. Names follow shadcn/ui, so its components fit. */
 :root {

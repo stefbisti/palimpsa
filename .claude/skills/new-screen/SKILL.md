@@ -21,7 +21,7 @@ Copy the pattern of the reference: [`routes/about.tsx`](../../../apps/web/src/ro
 
 Get it with `apiGet(path, schema)` inside `useQuery`, with the schema from `packages/shared`. Never call `fetch` in a screen. For a missing endpoint, use the `new-endpoint` skill first.
 
-`apiGet` only ever throws an `ApiError`. Decide on its `code`, never on a message: it is the server's own, `unreachable` or `invalid_response`.
+`apiGet` only ever throws an `ApiError`. Decide on its `code`, never on a message: it is the server's own, `unreachable` (the server or the connection is down) or `invalid_response`.
 
 ## States
 
@@ -38,6 +38,7 @@ Words that the spec doesn't give are a founder's choice: ask.
 
 - shadcn/ui components go in `components/ui/`. Copy one in by hand from ui.shadcn.com, only when a screen needs it, and remove its `dark:` classes: the app is always light. A new runtime dependency needs a reason in the pull request.
 - Add variants to the existing `Button` instead of a second button. A link that looks like a button is a `Link` with `buttonVariants()`.
+- Never use shadcn's `outline-none`: it hides keyboard focus in high-contrast mode. Use `focus-visible:outline-hidden`.
 - Use the colours named in `styles.css`, never a colour of your own.
 
 ## The security policy

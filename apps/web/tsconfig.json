@@ -1,19 +1,8 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": true,
-    // Vite bundles the app, so imports need no file extension.
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    // Node reads vite.config.ts itself, and it needs them.
-    "allowImportingTsExtensions": true,
-    "jsx": "react-jsx",
-    "lib": ["es2024", "dom", "dom.iterable"],
-    "types": ["vite/client"],
-    // Vite's own types need Node's, which browser code mustn't see.
-    "skipLibCheck": true,
-    // The import check reads this too.
-    "paths": { "@/*": ["./src/*"] }
-  },
-  "include": ["src", "tests", "*.ts"]
+  // For editors, ESLint and Vite. `pnpm typecheck` checks the two in turn.
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
 }

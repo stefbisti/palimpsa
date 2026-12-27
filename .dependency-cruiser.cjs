@@ -84,7 +84,7 @@ module.exports = {
     // Type-only imports count too.
     tsPreCompilationDeps: true,
     // The web app's, because it defines the `@/` alias.
-    tsConfig: { fileName: "apps/web/tsconfig.json" },
+    tsConfig: { fileName: "apps/web/tsconfig.app.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
       conditionNames: ["import", "types", "default"],
