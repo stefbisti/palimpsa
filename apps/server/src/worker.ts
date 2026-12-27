@@ -11,10 +11,15 @@ import { stopOnSignal } from "./platform/shutdown.js";
 /** Jobs that are still running after this are tried again later. */
 const STOP_TIMEOUT_MS = 7_000;
 
+/** Under the 10 seconds that each health measurement gets. */
+const QUERY_TIMEOUT_MS = 9_000;
+
 /** Runs background jobs. Its server only answers Docker's health check. */
 export function createWorker(config: Config, logger: Logger) {
   const connection = databaseConnection(config);
-  const { db, close: closeDb } = createDb(connection);
+  const { db, close: closeDb } = createDb(connection, {
+    queryTimeoutMs: QUERY_TIMEOUT_MS,
+  });
   const boss = createBoss(connection, logger);
   let running = false;
   boss.on("stopped", () => (running = false));

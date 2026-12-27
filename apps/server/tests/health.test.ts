@@ -106,7 +106,10 @@ describe("the health job", () => {
     await admin("DELETE FROM pgboss.job; DELETE FROM backup_run;");
   });
 
-  const check = (change: Partial<typeof testConfig> = {}) =>
+  const check = (
+    change: Partial<typeof testConfig> = {},
+    signal = new AbortController().signal,
+  ) =>
     checkHealth.handler(
       {},
       {
@@ -121,7 +124,7 @@ describe("the health job", () => {
         },
         logger: logs.logger,
         jobId: "00000000-0000-4000-8000-000000000000",
-        signal: new AbortController().signal,
+        signal,
       },
     );
   const emails = () =>
@@ -176,6 +179,21 @@ describe("the health job", () => {
     await age("6 hours 1 minute");
     await check();
     expect(await problems()).toHaveLength(2);
+  });
+
+  test("still emails when it can't forget the solved problems", async () => {
+    await admin("REVOKE UPDATE ON pgboss.job FROM palimpsa_worker");
+    try {
+      await check();
+    } finally {
+      await admin("GRANT UPDATE ON pgboss.job TO palimpsa_worker");
+    }
+    expect(await problems()).toEqual([noBackup]);
+  });
+
+  test("a check that was given up on emails nobody", async () => {
+    await expect(check({}, AbortSignal.abort())).rejects.toThrow();
+    expect(await problems()).toEqual([]);
   });
 
   test("a second disk is a new problem", async () => {

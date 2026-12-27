@@ -104,6 +104,28 @@ test("names every missing database field", () => {
   );
 });
 
+test("queries that hang give their connections back", async () => {
+  const blocker = createDb(database.connectionFor("postgres"));
+  const { db, close } = createDb(database.connectionFor("palimpsa_worker"), {
+    queryTimeoutMs: 300,
+  });
+  try {
+    await blocker.db.transaction(async (tx) => {
+      await tx.execute("LOCK TABLE backup_run");
+      // As many as the pool has connections.
+      const hanging = Array.from({ length: 10 }, () =>
+        db.select().from(backupRun).execute(),
+      );
+      const results = await Promise.allSettled(hanging);
+      expect(results.every(({ status }) => status === "rejected")).toBe(true);
+      await db.execute("SELECT 1");
+    });
+  } finally {
+    await close();
+    await blocker.close();
+  }
+});
+
 test("gives up on a server that accepts connections but never answers", async () => {
   const silent = createServer().listen(0, "127.0.0.1");
   await once(silent, "listening");
