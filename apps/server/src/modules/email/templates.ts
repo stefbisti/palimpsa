@@ -18,7 +18,7 @@ export function renderEmail({ problems }: Email, domain: string) {
       "",
       ...problems.map((problem) => `- ${problem}`),
       "",
-      "If it lasts, you get another email in about 6 hours.",
+      "While it lasts, you get another email about every 6 hours.",
     ].join("\n"),
   };
 }

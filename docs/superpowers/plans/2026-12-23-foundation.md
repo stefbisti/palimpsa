@@ -375,7 +375,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 - Produces:
   - `defineJob<T>(options: { name: string; schema: z.ZodType<T>; cron?: string; handler(data: T, ctx: JobContext): Promise<void> }): Job<T>` and `enqueue<T>(boss: PgBoss, job: Job<T>, data: T, dedupe?: { dedupeKey: string; dedupeSeconds: number }): Promise<void>`. `JobContext = { db: Database; boss: PgBoss; config: Config; logger: Logger; jobId: string }`.
   - `jobs: Job<unknown>[]`, the one list that `worker.ts` and `migrate.ts` both read.
-  - `evaluateHealth(input: HealthInput): HealthProblem[]`, a pure function. `HealthInput = { now: Date; diskUsedPercent: Record<string, number>; lastBackupAt: Date | null; oldestUnarchivedWalSeconds: number | null; oldestPendingJobSeconds: number | null; backupsExpected: boolean }`. `HealthProblem = { code: "disk" | "backup" | "wal" | "queue"; message: string }`.
+  - `evaluateHealth(input: HealthInput): HealthProblem[]`, a pure function. `HealthInput = { now: Date; diskUsedPercent: Record<string, number>; lastBackupAt: Date | null; oldestUnarchivedWalSeconds: number | null; oldestPendingJobSeconds: number | null; backupsExpected: boolean }`. `HealthProblem = { code: "disk" | "backup" | "wal" | "queue"; key: string; message: string }`.
   - `sendEmail` job with data `{ template: "health-alert"; to: string[]; problems: string[] }`.
   - Config: `EMAIL_MODE` (`log` or `brevo`), `BREVO_API_KEY`, `ALERT_EMAILS` (comma separated), `BACKUPS_EXPECTED` (boolean), `DISK_PATHS` (comma separated).
 
@@ -402,7 +402,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   ```
 
 - [x] **Step 2: Write the failing integration tests.**
-  - "an old backup queues exactly one email across three checks in a row", one per problem code every 6 hours;
+  - "an old backup queues exactly one email across three checks in a row", and one that lasts is repeated after 6 hours. A problem that was gone at one check and is back at the next is new, and so is a second disk (decided 2026-12-27);
   - "Brevo returning 500 makes the job retry, and 400 fails it at once", against a local HTTP server;
   - "the API key and recipient addresses never appear in the log";
   - "`EMAIL_MODE=log` sends nothing over the network";

@@ -18,14 +18,21 @@ export async function measureHealth(
   db: Database,
   config: Config,
   logger: Logger,
-): Promise<{ input: HealthInput; failed: HealthProblem[] }> {
+): Promise<{
+  input: HealthInput;
+  failed: HealthProblem[];
+  /** Keys of the problems that may or may not be there. */
+  unknownKeys: string[];
+}> {
   const failed: HealthProblem[] = [];
+  const unknownKeys: string[] = [];
   /** `healthy` is the value that raises no second problem. */
   const attempt = async <T>(
     code: HealthProblem["code"],
     what: string,
     healthy: T,
     measure: () => Promise<T>,
+    key: string = code,
   ): Promise<T> => {
     try {
       return await waitFor(
@@ -35,7 +42,12 @@ export async function measureHealth(
       );
     } catch (error) {
       logger.error({ code, err: describeError(error) }, "can't check health");
-      failed.push({ code, message: `${what} can't be checked.` });
+      unknownKeys.push(key);
+      failed.push({
+        code,
+        key: `${key}:unknown`,
+        message: `${what} can't be checked.`,
+      });
       return healthy;
     }
   };
@@ -48,6 +60,7 @@ export async function measureHealth(
       `The disk at ${path}`,
       0,
       () => measureDisk(path),
+      `disk:${path}`,
     );
   }
   const input = {
@@ -73,7 +86,7 @@ export async function measureHealth(
     ),
     backupsExpected: config.BACKUPS_EXPECTED,
   };
-  return { input, failed };
+  return { input, failed, unknownKeys };
 }
 
 /** How full a disk is in percent, counted like `df`. */

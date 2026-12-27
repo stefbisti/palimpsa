@@ -11,6 +11,8 @@ export type HealthInput = {
 
 export type HealthProblem = {
   code: "disk" | "backup" | "wal" | "queue";
+  /** The same for as long as it's the same problem, such as `disk:/`. */
+  key: string;
   message: string;
 };
 
@@ -26,6 +28,7 @@ export function evaluateHealth(input: HealthInput): HealthProblem[] {
     if (percent > MAX_DISK_PERCENT) {
       problems.push({
         code: "disk",
+        key: `disk:${path}`,
         // Rounded down, so 99.9% never reads as completely full.
         message: `The disk at ${path} is ${String(Math.floor(percent))}% full. The limit is ${String(MAX_DISK_PERCENT)}%.`,
       });
@@ -38,11 +41,13 @@ export function evaluateHealth(input: HealthInput): HealthProblem[] {
     if (lastBackupAt === null) {
       problems.push({
         code: "backup",
+        key: "backup",
         message: "No database backup has ever finished.",
       });
     } else if (hoursBetween(lastBackupAt, now) > MAX_BACKUP_AGE_HOURS) {
       problems.push({
         code: "backup",
+        key: "backup",
         message: `No database backup has finished ${limit}. The last one was at ${lastBackupAt.toISOString()}.`,
       });
     }
@@ -51,12 +56,14 @@ export function evaluateHealth(input: HealthInput): HealthProblem[] {
   if (isTooLong(input.oldestUnarchivedWalSeconds)) {
     problems.push({
       code: "wal",
+      key: "wal",
       message: `Changes to the database have waited over ${String(MAX_WAIT_MINUTES)} minutes to be copied to the backup.`,
     });
   }
   if (isTooLong(input.oldestPendingJobSeconds)) {
     problems.push({
       code: "queue",
+      key: "queue",
       message: `A background job has waited over ${String(MAX_WAIT_MINUTES)} minutes.`,
     });
   }

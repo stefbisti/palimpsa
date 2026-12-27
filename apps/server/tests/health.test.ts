@@ -148,6 +148,69 @@ describe("the health job", () => {
     ]);
   });
 
+  const problems = async () =>
+    (await emails()).flatMap(
+      ({ data }) => (data as { problems: string[] }).problems,
+    );
+  const noBackup = "No database backup has ever finished.";
+  const unknownBackup = "The age of the last backup can't be checked.";
+
+  test("a problem that was gone and comes back is a new one", async () => {
+    await check();
+    await admin("INSERT INTO backup_run (kind) VALUES ('full')");
+    await check();
+    expect(await problems()).toEqual([noBackup]);
+    await admin("DELETE FROM backup_run");
+    await check();
+    await check();
+    expect(await problems()).toEqual([noBackup, noBackup]);
+  });
+
+  test("a problem that lasts is repeated after 6 hours", async () => {
+    await check();
+    const age = (time: string) =>
+      admin(`UPDATE pgboss.job SET created_on = now() - interval '${time}'`);
+    await age("5 hours 59 minutes");
+    await check();
+    expect(await problems()).toHaveLength(1);
+    await age("6 hours 1 minute");
+    await check();
+    expect(await problems()).toHaveLength(2);
+  });
+
+  test("a second disk is a new problem", async () => {
+    const quiet = { BACKUPS_EXPECTED: false };
+    await check({ ...quiet, DISK_PATHS: ["/first"] });
+    await check({ ...quiet, DISK_PATHS: ["/first", "/second"] });
+    expect(await problems()).toEqual([
+      "The disk at /first can't be checked.",
+      "The disk at /second can't be checked.",
+    ]);
+  });
+
+  test("a problem that can't be checked for a while isn't solved", async () => {
+    await check();
+    await admin("REVOKE SELECT ON backup_run FROM palimpsa_worker");
+    try {
+      await check();
+    } finally {
+      await admin("GRANT SELECT ON backup_run TO palimpsa_worker");
+    }
+    await check();
+    expect(await problems()).toEqual([noBackup, unknownBackup]);
+  });
+
+  test("a failed check doesn't hide a real problem that follows", async () => {
+    await admin("REVOKE SELECT ON backup_run FROM palimpsa_worker");
+    try {
+      await check();
+    } finally {
+      await admin("GRANT SELECT ON backup_run TO palimpsa_worker");
+    }
+    await check();
+    expect(await problems()).toEqual([unknownBackup, noBackup]);
+  });
+
   test("a recent incremental backup is enough, a copy of the images isn't", async () => {
     await admin("INSERT INTO backup_run (kind) VALUES ('images')");
     await check();

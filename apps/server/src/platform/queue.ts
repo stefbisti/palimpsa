@@ -108,6 +108,23 @@ export async function enqueue<T>(
   });
 }
 
+/**
+ * Lets `enqueue` queue jobs again whose `dedupeKey` starts with `prefix`, except
+ * the keys in `keep`. Only the worker has the rights to do this.
+ */
+export async function forgetDuplicates<T>(
+  db: Database,
+  job: Job<T>,
+  { prefix, keep }: { prefix: string; keep: string[] },
+): Promise<void> {
+  await db.execute(
+    sql`UPDATE pgboss.job SET singleton_key = NULL
+        WHERE name = ${job.name} AND starts_with(singleton_key, ${prefix})
+          AND singleton_key NOT IN
+            (SELECT jsonb_array_elements_text(${JSON.stringify(keep)}::jsonb))`,
+  );
+}
+
 async function inTransaction(
   boss: PgBoss,
   run: (db: Db) => Promise<void>,
