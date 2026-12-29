@@ -1,0 +1,30 @@
+# For the images built from the root: server and web. Everything stays out
+# unless it's listed here, so a secret can't end up in an image by accident.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/server/package.json
+!apps/server/tsconfig.json
+!apps/server/tsconfig.build.json
+!apps/server/src
+!apps/web/package.json
+!apps/web/index.html
+!apps/web/dev-proxy.ts
+!apps/web/sws.toml
+!apps/web/tsconfig*.json
+!apps/web/vite.config.ts
+!apps/web/src
+!packages/shared/package.json
+!packages/shared/tsconfig.json
+!packages/shared/tsconfig.build.json
+!packages/shared/src
+
+# Also not inside the folders above.
+**/.env*
+**/node_modules
+**/dist
+**/tests
+**/*.test.*
+**/.DS_Store
