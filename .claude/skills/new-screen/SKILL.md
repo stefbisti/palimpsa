@@ -48,6 +48,9 @@ return (
 );
 ```
 
+- Don't use `initialData`: it comes back after `not_found`.
+- If an endpoint can take access away with a code other than `not_found`, make `lib/query-client.ts` forget the data for that code too, with a test, and handle it before the data.
+
 ## States
 
 Decide what each screen shows in all four, and test them:

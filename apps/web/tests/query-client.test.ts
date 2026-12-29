@@ -78,6 +78,15 @@ describe("the app's queries", () => {
       });
     });
 
+    it("keeps it when the server fails for a moment", async () => {
+      const fails = () =>
+        serverAnswers({ error: { code: "internal", message: "x" } }, 500);
+      expect(await left(good, fails)).toEqual({
+        version: "test",
+        code: "internal",
+      });
+    });
+
     it("forgets it when the server says it's gone", async () => {
       expect(await left(good, gone)).toEqual({ code: "not_found" });
     });
