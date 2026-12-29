@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { statusResponseSchema } from "@palimpsa/shared";
+import { type StatusResponse, statusResponseSchema } from "@palimpsa/shared";
 import { apiGet } from "@/lib/api";
 import { createQueryClient } from "@/lib/query-client";
 import { serverAnswers, serverIsDown } from "./helpers/screen";
@@ -49,6 +49,48 @@ describe("the app's queries", () => {
     onlineManager.setOnline(false);
     serverIsDown();
     expect(await outcome()).toEqual({ status: "error", code: "unreachable" });
+  });
+
+  describe("with an answer already on screen", () => {
+    /** Asks once, then once more for each answer. Says what is left. */
+    async function left(...answers: (() => unknown)[]) {
+      const queries = createQueryClient();
+      const query = {
+        queryKey: ["thing"],
+        queryFn: () => apiGet("/api/v1/thing", statusResponseSchema),
+        retry: false,
+      };
+      for (const answer of answers) {
+        answer();
+        await queries.query(query).catch(() => undefined);
+      }
+      const state = queries.getQueryState<StatusResponse>(["thing"]);
+      return { version: state?.data?.version, code: state?.error?.code };
+    }
+    const good = () => serverAnswers({ status: "ok", version: "test" });
+    const gone = () =>
+      serverAnswers({ error: { code: "not_found", message: "x" } }, 404);
+
+    it("keeps it when the server is down", async () => {
+      expect(await left(good, serverIsDown)).toEqual({
+        version: "test",
+        code: "unreachable",
+      });
+    });
+
+    it("forgets it when the server says it's gone", async () => {
+      expect(await left(good, gone)).toEqual({ code: "not_found" });
+    });
+
+    it("doesn't bring it back when the server goes down later", async () => {
+      expect(await left(good, gone, serverIsDown)).toEqual({
+        code: "unreachable",
+      });
+    });
+
+    it("shows it again when it returns", async () => {
+      expect(await left(good, gone, good)).toEqual({ version: "test" });
+    });
   });
 
   it("asks again when the connection returns", () => {

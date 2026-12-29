@@ -1,5 +1,10 @@
 import { cleanup, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+beforeEach(() => {
+  // Each test runs main.tsx again.
+  vi.resetModules();
+});
 
 afterEach(() => {
   cleanup();
@@ -44,8 +49,6 @@ it("uses the app's own rules for queries", async () => {
   vi.stubGlobal("fetch", refuse);
   vi.stubGlobal("scrollTo", vi.fn());
   document.body.innerHTML = '<div id="root"></div>';
-  // Run main.tsx again.
-  vi.resetModules();
   await import("@/main");
   await vi.waitFor(() => {
     expect(refuse).toHaveBeenCalled();

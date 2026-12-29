@@ -30,8 +30,8 @@ const thing = useQuery({
   queryFn: () => apiGet("/api/v1/thing", thingResponseSchema),
 });
 
-// Before the data: a query keeps its old data, also when the thing is deleted
-// or made private.
+// Also when the thing was on screen and is then deleted or made private: the
+// app's queries forget their data at `not_found`.
 if (thing.error?.code === "not_found") return <NotFound />;
 
 return (
@@ -53,7 +53,7 @@ return (
 Decide what each screen shows in all four, and test them:
 
 - **Loading:** the page's frame is already there, and nothing jumps when the data arrives.
-- **Error:** say what went wrong and what to do. Test that `not_found` replaces data that was already on screen. If the page works without the data, as About does without its version, leave it out quietly. A refusal from the server arrives at once. When the server can't be reached, `useQuery` tries again three times, for about 7 seconds, before it reports an error.
+- **Error:** say what went wrong and what to do. Test that `not_found` replaces data that was already on screen. A screen without data goes back to loading whenever the query asks again, such as when the window regains focus. If the page works without the data, as About does without its version, leave it out quietly. A refusal from the server arrives at once. When the server can't be reached, `useQuery` tries again three times, for about 7 seconds, before it reports an error.
 - **Empty:** say what will be here and how to start.
 - **Data:** also with very long and very short text.
 
