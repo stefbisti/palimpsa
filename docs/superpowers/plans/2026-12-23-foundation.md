@@ -654,7 +654,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 
   Then write `commits.yml` with one job, `commits`: commitlint over the pull request's commits and its title, because the title becomes the commit message on `dev`. It has its own file so that it can also run on the `edited` event: a changed title is checked again without rerunning everything else. Pass the title through `env:`, never `${{ }}` inside `run:`, because anyone who opens a pull request can choose it.
 
-- [ ] **Step 2: Write `scheduled.yml`:** weekly OpenSSF Scorecard and a weekly Trivy scan of the images in the registry. Task 17 adds the ZAP scan.
+- [ ] **Step 2: Write `scheduled.yml`:** weekly OpenSSF Scorecard and a weekly Trivy scan of the images in the registry. Trivy recognises nothing in the web image, so scan static-web-server's `Cargo.lock` too, as `images.test.sh` does. Task 17 adds the ZAP scan.
 
 - [ ] **Step 3: Check locally.** `actionlint` and `zizmor .github/` report nothing.
 

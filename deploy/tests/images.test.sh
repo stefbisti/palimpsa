@@ -327,11 +327,17 @@ trivy_scan() {
     --skip-db-update --cache-backend memory --exit-code 1 "$@"
 }
 
-# Trivy says that all is well if it doesn't recognise anything in the image.
+# Trivy says that all is well if it doesn't recognise the program in the image.
 finds_packages() {
-  local list
+  local list type
+  case $1 in
+    server) type=node-pkg ;;
+    caddy) type=gobinary ;;
+    postgres) type=debian ;;
+  esac
   list=$(trivy_scan "$1" --scanners vuln --list-all-pkgs --format json --exit-code 0) || return 1
-  grep '"Packages"' <<<"$list" >/dev/null
+  echo "no packages of type $type"
+  grep "\"Type\": \"$type\"" <<<"$list" >/dev/null
 }
 
 finds_no_vulnerability() {
