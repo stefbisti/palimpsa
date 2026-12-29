@@ -70,7 +70,8 @@ Copy the printed line to GitHub → Settings → SSH and GPG keys → New SSH ke
 1. Install it: `brew install --cask claude-code` on a Mac, `winget install --exact --id Anthropic.ClaudeCode` on Windows. `claude --version` must show 2.1.295 or later: older versions let commands through when the guard can't run.
 2. Give it a limited GitHub token, never your full login: [foundation plan](docs/superpowers/plans/2026-12-23-foundation.md), Task 1, Step 6. The two founders' tokens differ.
 3. Always start Claude Code in the `palimpsa` folder itself. In a subfolder such as `apps/web`, it doesn't load the project's guard, which refuses forbidden commands.
-4. Ask Claude to run `gh secret list`. It must be refused.
+4. Install the plugin that our way of working builds on: type `/plugin` in Claude Code, search for `superpowers` and install it.
+5. Ask Claude to run `gh secret list`. It must be refused.
 
 ### 5. Lock Claude's limits (founders, before Task 14)
 
@@ -108,6 +109,8 @@ Repeat steps 2 and 3 whenever that file changes.
 | `pnpm format` | Fixes formatting                              |
 
 Work happens on a branch per issue, with a pull request into `dev`. The rules are in [CLAUDE.md](CLAUDE.md).
+
+To have Claude do a task, start a new conversation in the `palimpsa` folder and type `/do-task` with its number, for example `/do-task 9`. One conversation per task: type `/clear` before the next one.
 
 ## Security
 
