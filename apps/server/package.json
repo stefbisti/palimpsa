@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node -e \"fs.cpSync('src/db/migrations', 'dist/db/migrations', { recursive: true })\"",
     "db:generate": "drizzle-kit generate",

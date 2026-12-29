@@ -15,6 +15,8 @@ A place to write notes and publish them, at `palimpsa.app`. Two founders build i
 | `pnpm test`    | Tests only                                                                                                                 |
 | `pnpm format`  | Fixes formatting                                                                                                           |
 
+After changing a Dockerfile, a shell script or anything else in `deploy/`, also run `bash deploy/tests/images.test.sh`. It builds, runs and scans the images, with hadolint and ShellCheck first. For only those two: `bash deploy/tests/lint.test.sh`.
+
 One founder works on Windows and one on a Mac. Scripts, hooks and setup steps must work on both.
 
 ## Layout

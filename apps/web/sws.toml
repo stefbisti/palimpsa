@@ -1,0 +1,31 @@
+# Settings of static-web-server in the web image.
+
+[general]
+host = "0.0.0.0"
+port = 8080
+root = "/www"
+# Not "warn", which writes down the address of every request it refuses.
+log-level = "error"
+# A year for scripts, styles, fonts and images, but never for an error. The
+# names in /assets contain a hash, so a changed file has another address.
+cache-control-headers = true
+
+[advanced]
+
+# The first rule that matches counts. A missing asset must stay a 404: an old
+# page may ask for one after a deploy, and can't use index.html instead.
+[[advanced.rewrites]]
+source = "/assets/**"
+destination = "$0"
+
+# Everything else is a screen of the app. A new file next to index.html, such as
+# robots.txt, needs its own rule above this one.
+[[advanced.rewrites]]
+source = "/**"
+destination = "/index.html"
+
+# The server compares dates, not contents. With the real date, a browser would
+# keep the newer page after a rollback to an older one.
+[[advanced.headers]]
+source = "/index.html"
+headers = { Cache-Control = "no-cache", Last-Modified = "Thu, 01 Jan 1970 00:00:00 GMT" }

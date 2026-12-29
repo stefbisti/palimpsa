@@ -692,6 +692,7 @@ Moving user content to a second domain is planned for a later version.
 - Workflows from outside contributors need approval before running. No `pull_request_target` with code checkout.
 - zizmor checks workflows for security problems; actionlint checks their syntax.
 - CodeQL, dependency review on pull requests, Trivy for files and images, govulncheck for the Caddy module.
+- hadolint checks every Dockerfile and ShellCheck every shell script.
 - Dependabot for npm, Docker, GitHub Actions, Go modules and OpenTofu providers.
 - OpenSSF Scorecard runs weekly.
 
@@ -890,6 +891,7 @@ On every pull request, all must pass:
 | Code security | CodeQL |
 | Dependencies | dependency review, Trivy (files) |
 | Images | Trivy (built images) |
+| Dockerfiles and shell scripts | hadolint, ShellCheck |
 | Workflows | actionlint, zizmor |
 | Caddy module | govulncheck |
 | Infrastructure (when changed) | `tofu fmt`, `tofu validate`, `tofu test`; `ansible-lint`. No `tofu plan` (section 11.3) |

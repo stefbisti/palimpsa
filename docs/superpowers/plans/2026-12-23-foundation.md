@@ -45,6 +45,7 @@ The spec stays the authority. These are the places where checking it against cur
 - `pnpm check` passes before every commit and takes under five minutes.
 - One GitHub issue, one branch off the latest `dev` and one pull request per task. Follow "Working in parallel" in §12.1. Conventional Commits, atomic and signed. Pull requests into `dev` are squashed, with a Conventional Commit title. Releases, hotfixes and `main` back into `dev` use a merge commit (§12.1, changed 2026-12-24). This replaces the merge setting in Task 1 Step 5: allow both squash (default message **Pull request title**) and merge commits, not rebase.
 - Containers: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`, memory and CPU limits, health check.
+- Every Dockerfile passes hadolint and every shell script passes ShellCheck, in CI too: `deploy/tests/lint.test.sh` finds new ones by itself.
 - Only `caddy` publishes ports, and only TCP 80 and 443. No HTTP/3.
 - No secret in the repository, an image, a build argument or a log.
 - Subdomains never set or receive cookies.
@@ -454,31 +455,38 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 **Files:**
 - Create: `.dockerignore`, `apps/server/Dockerfile`, `apps/web/{Dockerfile,sws.toml}`
 - Create: `deploy/caddy/{main.go,go.mod,go.sum,Dockerfile}`, `deploy/postgres/{Dockerfile,entrypoint-guard.sh,postgresql.conf}`
-- Test: `deploy/tests/images.test.sh`
+- Test: `deploy/tests/{images.test.sh,lint.test.sh,helpers.sh,Dockerfile}`. The last one only holds the versions of the tools, for Dependabot
+- Modify: `apps/server/package.json`, `packages/shared/package.json` (`"files": ["dist"]`), `.github/dependabot.yml`
 
 **Interfaces:**
 - Produces: images `palimpsa-server` (commands `node dist/app.js`, `dist/collab.js`, `dist/worker.js`, `dist/migrate.js`), `palimpsa-web` (port 8080), `palimpsa-caddy` and `palimpsa-postgres`.
-- Produces: `/palimpsa-data/.palimpsa-volume`, the marker file that must be on the data volume. Postgres refuses to start without it unless `PALIMPSA_ALLOW_UNMARKED_VOLUME=1`, which only the local setup uses.
+- Produces: `/palimpsa-data/.palimpsa-volume`, the marker file that must be on the data volume. Postgres refuses to start without it unless `PALIMPSA_ALLOW_UNMARKED_VOLUME=1`, which only the local setup uses. It also refuses when the marker is on another disk than `/var/lib/postgresql`.
 
-- [ ] **Step 1: Write the failing test script.** It builds all four, then checks:
+- [x] **Step 1: Write the failing test script.** It builds all four, then checks:
   - `docker inspect` shows a non-root user for each;
   - `docker run --rm palimpsa-caddy caddy list-modules` includes `dns.providers.hetzner`;
   - `palimpsa-postgres` has `pgbackrest version` 2.60 or newer;
   - `palimpsa-postgres` with an empty volume and no marker exits non-zero, prints `data volume is not mounted`, and leaves the volume empty;
   - `palimpsa-web` returns `index.html` with status 200 for `/happy-quiet-cheetah`, and 404 for `/assets/missing.js`;
-  - no image contains `.env`, `.git`, `tests/` or a `.ts` source file.
+  - no image contains `.env`, `.git`, `tests/` or a `.ts` source file;
+  - every image runs as non-root with a read-only root filesystem and no capabilities, and stops cleanly;
+  - `lint.test.sh`, which it runs first: hadolint on every Dockerfile and ShellCheck on every shell script in the repository, so also the ones that later tasks add;
+  - Trivy finds no fixable high or critical problem and no secret in the four images, and govulncheck finds nothing;
+  - the images also build for `linux/amd64`, the servers' processor.
 
-- [ ] **Step 2: Run it.** `bash deploy/tests/images.test.sh`. Expected: FAIL, no Dockerfiles.
+  All tools run from Docker images pinned by digest.
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run it.** `bash deploy/tests/images.test.sh`. Expected: FAIL, no Dockerfiles.
+
+- [x] **Step 3: Implement.**
   - Server: multi-stage from `node:26.15.1-trixie-slim`, installed with `--frozen-lockfile`, production dependencies only (`pnpm deploy`).
   - Web: files served by static-web-server. Assets with a hash in the name get a one-year cache; `index.html` gets `no-cache`.
   - Caddy: a Go module importing Caddy v2.11.9's standard modules and `github.com/caddy-dns/hetzner/v2` v2.0.1. Final image from distroless static. It listens on 8080 and 8443 inside, so it needs no capability.
   - Postgres: `postgres:18.7-trixie` plus `pgbackrest` from the PostgreSQL apt repository, version pinned. PostgreSQL 18 images keep data in `/var/lib/postgresql/18/docker`; mount the volume at `/var/lib/postgresql`.
 
-- [ ] **Step 4: Run it again.** Expected: PASS. Then `cd deploy/caddy && govulncheck ./...` finds nothing.
+- [x] **Step 4: Run it again.** Expected: PASS. This includes govulncheck. To run only that: `docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy`.
 
-- [ ] **Step 5: Commit** as `build: add container images`.
+- [x] **Step 5: Commit** as `build: add container images`.
 
 ---
 
@@ -490,6 +498,11 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
 - Test: `deploy/tests/compose.test.sh`
 
 **Interfaces:**
+- Consumes from Task 8:
+  - `web` and `caddy` have no shell, `wget` or `curl`, so their health checks need a small program in the image;
+  - with a read-only root filesystem, `postgres` needs `tmpfs` at `/run/postgresql` (uid and gid 999, mode 3775) and `/tmp`, and Caddy needs `persist_config off` or a writable `/config`;
+  - `postgres` looks for the marker in `/palimpsa-data`: mount `${DATA_DIR}` there, read-only;
+  - users: `app`, `collab`, `worker` and `migrate` 1000, `web` and `caddy` 65532, `postgres` 999. Folders on the data volume need these owners.
 - Produces commands: `pnpm stack:up`, `pnpm stack:down`, `pnpm test:e2e`. The local address is `https://palimpsa.localhost:8443`.
 - Produces environment variables read by `compose.yaml`: `PALIMPSA_DOMAIN`, `APP_VERSION`, `IMAGE_SERVER`, `IMAGE_WEB`, `IMAGE_CADDY`, `IMAGE_POSTGRES` (full references with digests on servers), `SECRETS_DIR`, `DATA_DIR`.
 - Produces secret file names, also used by Tasks 14 and 17: `postgres_admin_password`, `db_app_password`, `db_collab_password`, `db_worker_password`, `db_migrate_password`, `hetzner_dns_token`, `brevo_api_key`, `alert_emails`, `sentry_dsn`, `backup_s3_key`, `backup_s3_secret`, `backup_cipher_pass`, `images_backup_s3_key`, `images_backup_s3_secret`, `staging_auth.caddy`. The last one only exists on staging. Unused ones are empty files locally.
@@ -631,17 +644,17 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   | --- | --- |
   | `check` | `pnpm check` |
   | `e2e` | `pnpm stack:up`, `compose.test.sh`, `backup.test.sh`, Playwright, and from Task 17 `deploy.test.sh` and `resolve-build.test.sh`; uploads the trace on failure |
-  | `images` | `images.test.sh`, then Trivy on each image: fails on fixable high or critical problems, and on any secret |
+  | `images` | `images.test.sh`. It runs hadolint on every Dockerfile, ShellCheck on every shell script, and Trivy on each image: fails on fixable high or critical problems, and on any secret |
   | `secrets` | gitleaks over the pull request's commits |
   | `codeql` | JavaScript/TypeScript, Go and Actions |
   | `dependencies` | dependency review on pull requests, Trivy on files |
   | `workflows` | actionlint and zizmor |
-  | `caddy-module` | govulncheck |
+  | `caddy-module` | govulncheck: `docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy` |
   | `infra` | `tofu fmt -check`, `tofu validate` with `-backend=false`, `tofu test`, ansible-lint. No secrets. Always runs, and skips its work when `infra/` is unchanged, because a required check that never starts blocks merging |
 
   Then write `commits.yml` with one job, `commits`: commitlint over the pull request's commits and its title, because the title becomes the commit message on `dev`. It has its own file so that it can also run on the `edited` event: a changed title is checked again without rerunning everything else. Pass the title through `env:`, never `${{ }}` inside `run:`, because anyone who opens a pull request can choose it.
 
-- [ ] **Step 2: Write `scheduled.yml`:** weekly OpenSSF Scorecard and a weekly Trivy scan of the images in the registry. Task 17 adds the ZAP scan.
+- [ ] **Step 2: Write `scheduled.yml`:** weekly OpenSSF Scorecard and a weekly Trivy scan of the images in the registry. Trivy recognises nothing in the web image, so scan static-web-server's `Cargo.lock` too, as `images.test.sh` does. Task 17 adds the ZAP scan.
 
 - [ ] **Step 3: Check locally.** `actionlint` and `zizmor .github/` report nothing.
 
@@ -818,7 +831,7 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
 **Interfaces:**
 - Consumes: the WireGuard addresses and `volume_device` from Task 13. Public keys (founders' SSH keys, `deploy` SSH keys, WireGuard keys) live in `group_vars/`, taken from the `.pub` files founders sent in Task 14.
 - Produces on each server:
-  - `/srv/palimpsa/data`, the mounted volume, with the marker file and an empty `probe/` folder;
+  - `/srv/palimpsa/data`, the mounted volume, mode 0755, with the marker file, an empty `probe/` folder, `postgres/` (owner 999) and `caddy/` (owner 65532). Renaming `postgres/` later would make PostgreSQL start a new, empty database: the marker only proves that the disk is there;
   - `/etc/palimpsa/secrets/`, mode 0700, root;
   - `/etc/palimpsa/environment` with `PALIMPSA_ENV`, `PALIMPSA_DOMAIN`, `USER_HOSTS`, `EMAIL_MODE=brevo`, `BACKUPS_EXPECTED=true`, `DISK_PATHS` and the `BACKUP_*` settings;
   - one login per founder, SSH key only, with passwordless `sudo`: every use of the key already needs Touch ID or Windows Hello;

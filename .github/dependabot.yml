@@ -23,6 +23,8 @@ updates:
       - /apps/server
       - /deploy/caddy
       - /deploy/postgres
+      # hadolint, ShellCheck and Trivy, for the image tests.
+      - /deploy/tests
     target-branch: dev
     schedule:
       interval: weekly
