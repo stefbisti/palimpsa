@@ -1,0 +1,8 @@
+{
+  // For editors, ESLint and Vite. `pnpm typecheck` checks the two in turn.
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}

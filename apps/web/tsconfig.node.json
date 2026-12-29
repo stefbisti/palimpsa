@@ -1,0 +1,10 @@
+{
+  // Tests and Vite's config, which run in Node.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    // Node reads vite.config.ts itself, and it needs them.
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node"]
+  },
+  "include": ["tests", "*.ts"]
+}
