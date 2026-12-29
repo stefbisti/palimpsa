@@ -6,7 +6,7 @@
 
 **Architecture:** A pnpm workspace holds the React app, one server codebase with three entry points, and a shared package. GitHub Actions builds signed images once. Servers created by OpenTofu and configured by Ansible verify those signatures before running anything. Backups go to a locked bucket in a separate Hetzner project, and a monthly workflow restores them.
 
-**Tech Stack:** Node 26 LTS, TypeScript 6, pnpm 12, Fastify, Zod, Drizzle, pg-boss, PostgreSQL 18, pgBackRest, React 19, Vite 8, Tailwind 4, Vitest, Testcontainers, Playwright, Caddy 2.11, Docker Compose, OpenTofu 1.13, Ansible, WireGuard, cosign.
+**Tech Stack:** Node 26 LTS, TypeScript 6, pnpm 12, Fastify, Zod, Drizzle, pg-boss, PostgreSQL 19, pgBackRest, React 19, Vite 8, Tailwind 4, Vitest, Testcontainers, Playwright, Caddy 2.11, Docker Compose, OpenTofu 1.13, Ansible, WireGuard, cosign.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-palimpsa-design.md`. Read both. Section numbers below (§) refer to it.
 
@@ -342,7 +342,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - `runMigrations(admin: DbConnection, passwords: Record<"app" | "collab" | "worker" | "migrate", string>): Promise<void>`, safe to run twice.
   - Database users `palimpsa_app`, `palimpsa_collab`, `palimpsa_worker`, `palimpsa_migrate`.
   - Config fields: `DATABASE_HOST`, `DATABASE_NAME` (`palimpsa`), `DATABASE_USER` and `DATABASE_PASSWORD`, passed to the driver as separate fields, never joined into a URL. `migrate.ts` also reads `DATABASE_ADMIN_PASSWORD`, `DB_APP_PASSWORD`, `DB_COLLAB_PASSWORD`, `DB_WORKER_PASSWORD` and `DB_MIGRATE_PASSWORD`. On servers, each password comes from its secret file through `_FILE`.
-  - `startTestDatabase(): Promise<{ connectionFor(role: string): DbConnection; stop(): Promise<void> }>`, using the Testcontainers image `postgres:18.7-trixie`, with migrations applied.
+  - `startTestDatabase(): Promise<{ connectionFor(role: string): DbConnection; stop(): Promise<void> }>`, using the Testcontainers image `postgres:19.0-trixie`, with migrations applied.
 
 - [x] **Step 1: Write the failing tests.**
   - "running migrations twice changes nothing";
@@ -482,7 +482,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - Server: multi-stage from `node:26.15.1-trixie-slim`, installed with `--frozen-lockfile`, production dependencies only (`pnpm deploy`).
   - Web: files served by static-web-server. Assets with a hash in the name get a one-year cache; `index.html` gets `no-cache`.
   - Caddy: a Go module importing Caddy v2.11.9's standard modules and `github.com/caddy-dns/hetzner/v2` v2.0.1. Final image from distroless static. It listens on 8080 and 8443 inside, so it needs no capability.
-  - Postgres: `postgres:18.7-trixie` plus `pgbackrest` from the PostgreSQL apt repository, version pinned. PostgreSQL 18 images keep data in `/var/lib/postgresql/18/docker`; mount the volume at `/var/lib/postgresql`.
+  - Postgres: `postgres:19.0-trixie` plus `pgbackrest` from the PostgreSQL apt repository, version pinned. PostgreSQL 19 images keep data in `/var/lib/postgresql/19/docker`; mount the volume at `/var/lib/postgresql`.
 
 - [x] **Step 4: Run it again.** Expected: PASS. This includes govulncheck. To run only that: `docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy`.
 
