@@ -4,6 +4,7 @@ A place to write notes and publish them, at `palimpsa.app`. Two founders build i
 
 - **Design spec** (the authority): `docs/superpowers/specs/2026-12-22-palimpsa-design.md`. § below refers to it.
 - **Current plan:** `docs/superpowers/plans/2026-12-23-foundation.md`
+- **Notes from earlier tasks:** `docs/superpowers/plans/2026-12-23-foundation-notes.md`. Decisions, and problems put off
 - **Runbooks:** `docs/operations/`
 
 ## Commands
@@ -82,7 +83,9 @@ Claude's token can't push commits that touch `.github/workflows/`. So:
 
 ## Skills
 
-Each one is written together with the first real example of its pattern. Until then, follow the plan's task.
+To build a task of the plan or an issue, always use `do-task`. It holds the whole way of working, from branch to pull request.
+
+The others hold one pattern each. Each one is written together with the first real example of its pattern. Until then, follow the plan's task.
 
 | Skill                 | Use it to                                     | Arrives in |
 | --------------------- | --------------------------------------------- | ---------- |
