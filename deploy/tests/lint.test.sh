@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 source deploy/tests/helpers.sh
 
 repository_files() {
-  git ls-files --cached --others --exclude-standard | while IFS= read -r file; do
+  git -c core.quotePath=false ls-files --cached --others --exclude-standard | while IFS= read -r file; do
     # A deleted file is listed until the deletion is committed.
     if [ -f "$file" ]; then printf '%s\n' "$file"; fi
   done
@@ -20,7 +20,7 @@ dockerfiles() {
 shell_scripts() {
   local first_line
   repository_files | while IFS= read -r file; do
-    case $file in
+    case ${file##*/} in
       *.sh | *.bash) printf '%s\n' "$file" ;;
       *.*) ;;
       *)
@@ -44,6 +44,27 @@ lint_script() {
     --exclude SC1091 - <"$1"
 }
 
+# Tries names that are easy to miss, in a repository made for it.
+finds_every_kind_of_name() {
+  local repository found file result=0
+  repository=$(mktemp -d)
+  git init --quiet "$repository"
+  mkdir -p "$repository/.husky" "$repository/a.b"
+  for file in .husky/pre-commit a.b/run é.sh tool; do
+    printf '#!/usr/bin/env bash\n' >"$repository/$file"
+  done
+  printf '#!/usr/bin/env node\n' >"$repository/node-script"
+  touch "$repository/a.b/Dockerfile" "$repository/Dockerfile.dev" "$repository/web.Dockerfile"
+  found=$(cd "$repository" && dockerfiles && shell_scripts) || result=1
+  for file in a.b/Dockerfile Dockerfile.dev web.Dockerfile .husky/pre-commit a.b/run é.sh tool; do
+    grep -qxF "$file" <<<"$found" || { echo "not found: $file" && result=1; }
+  done
+  [ "$(wc -l <<<"$found")" -eq 7 ] || { echo "found: $found" && result=1; }
+  rm -rf "$repository"
+  return "$result"
+}
+
+check "finds files with unusual names" finds_every_kind_of_name
 dockerfiles=$(dockerfiles)
 scripts=$(shell_scripts)
 check "finds Dockerfiles" test -n "$dockerfiles"

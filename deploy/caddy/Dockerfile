@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
   && mkdir -p /out/config /out/data
 
 # Looks for known problems in the code that Caddy uses. Only runs when asked:
-# docker build --target govulncheck --no-cache-filter govulncheck deploy/caddy
+# docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy
 FROM build AS govulncheck
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
   go tool govulncheck ./...

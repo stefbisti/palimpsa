@@ -29,7 +29,19 @@ cleanup() {
   done
   rm -rf "$work"
 }
-trap 'cleanup >/dev/null 2>&1 || true' EXIT
+
+# When the test is interrupted, its groups of checks would go on without it.
+stop_background() {
+  local running
+  running=$(jobs -p)
+  [ -n "$running" ] || return 0
+  # shellcheck disable=SC2086 # one argument per process
+  kill $running
+  wait
+  # What they had already asked of Docker still happens.
+  sleep 3
+}
+trap '{ stop_background; cleanup; } >/dev/null 2>&1 || true' EXIT
 
 image() { echo "palimpsa-$1:$run"; }
 
@@ -133,7 +145,8 @@ answers() {
   shift
   answer=$(curl --silent --include --max-time 5 "$@") || return 1
   printf '%s\n' "$answer"
-  [[ $answer == "HTTP/"*" $status"* ]]
+  # Only the first line: a length can also be 404.
+  [[ ${answer%%$'\n'*} == "HTTP/"*" $status"* ]]
 }
 
 # answers_with pattern status url [arguments of curl...]
@@ -229,7 +242,7 @@ sql_gives() {
   [ "$result" = "$3" ]
 }
 
-keeps_values_out_of_the_log() {
+keeps_the_row_out_of_the_log() {
   sql "$1" "CREATE TABLE private (note text PRIMARY KEY); INSERT INTO private VALUES ('s3cret-note')"
   sql "$1" "INSERT INTO private VALUES ('s3cret-note')" 2>/dev/null && return 1
   docker logs "$run-$1" 2>&1 | grep "duplicate key" >/dev/null || return 1
@@ -314,8 +327,29 @@ trivy_scan() {
     --skip-db-update --cache-backend memory --exit-code 1 "$@"
 }
 
+# Trivy says that all is well if it doesn't recognise anything in the image.
+finds_packages() {
+  local list
+  list=$(trivy_scan "$1" --scanners vuln --list-all-pkgs --format json --exit-code 0) || return 1
+  grep '"Packages"' <<<"$list" >/dev/null
+}
+
 finds_no_vulnerability() {
   trivy_scan "$1" --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL
+}
+
+# The web image holds one program, and Trivy can't see which libraries are in
+# it. This scans the list of them that belongs to the version we use.
+web_server_has_no_vulnerability() {
+  local version list
+  version=$(sed -nE 's|^FROM joseluisq/static-web-server:([0-9.]+)@.*|\1|p' apps/web/Dockerfile)
+  list=https://raw.githubusercontent.com/static-web-server/static-web-server/v$version/Cargo.lock
+  curl --silent --show-error --fail --location --max-time 30 "$list" |
+    docker exec -i "$run-trivy" sh -c 'mkdir -p /tmp/web && cat >/tmp/web/Cargo.lock' || return 1
+  docker exec "$run-trivy" trivy filesystem --quiet --skip-db-update --cache-backend memory \
+    --scanners vuln --list-all-pkgs --format json /tmp/web | grep '"Packages"' >/dev/null || return 1
+  docker exec "$run-trivy" trivy filesystem --quiet --skip-db-update --cache-backend memory \
+    --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 /tmp/web
 }
 
 finds_no_secret() {
@@ -324,7 +358,8 @@ finds_no_secret() {
 
 # In the image that builds Caddy, each time again: the list of problems changes.
 govulncheck_finds_nothing() {
-  docker build --target govulncheck --no-cache-filter govulncheck deploy/caddy
+  docker build --target govulncheck --no-cache-filter govulncheck \
+    --output type=cacheonly deploy/caddy
 }
 
 # --- The checks -------------------------------------------------------------
@@ -373,7 +408,7 @@ check_postgres_and_server() {
   check "postgres: checks its data for damage" sql_gives db "SHOW data_checksums" on
   check "postgres: asks for a password over the network" sql_gives db \
     "SELECT DISTINCT auth_method FROM pg_hba_file_rules WHERE 'all' = ANY (database) AND address = 'all'" scram-sha-256
-  check "postgres: keeps values out of the log" keeps_values_out_of_the_log db
+  check "postgres: keeps the row of a refused query out of the log" keeps_the_row_out_of_the_log db
 
   server_env=(--network "$run" --env NODE_ENV=production --env PALIMPSA_DOMAIN=palimpsa.test
     --env DATABASE_HOST=postgres)
@@ -432,9 +467,13 @@ check_scans() {
   check "trivy: is ready" was_built trivy
   for name in "${images[@]}"; do
     check "$name: can be scanned" hand_to_trivy "$name"
+    if [ "$name" != web ]; then
+      check "$name: Trivy recognises what's inside" finds_packages "$name"
+    fi
     check "$name: no fixable high or critical problems" finds_no_vulnerability "$name"
     check "$name: no secrets" finds_no_secret "$name"
   done
+  check "web: no fixable high or critical problems in its server" web_server_has_no_vulnerability
 }
 
 check_caddy_code() {

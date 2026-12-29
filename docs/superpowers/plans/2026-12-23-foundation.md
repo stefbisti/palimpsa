@@ -484,7 +484,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   - Caddy: a Go module importing Caddy v2.11.9's standard modules and `github.com/caddy-dns/hetzner/v2` v2.0.1. Final image from distroless static. It listens on 8080 and 8443 inside, so it needs no capability.
   - Postgres: `postgres:18.7-trixie` plus `pgbackrest` from the PostgreSQL apt repository, version pinned. PostgreSQL 18 images keep data in `/var/lib/postgresql/18/docker`; mount the volume at `/var/lib/postgresql`.
 
-- [x] **Step 4: Run it again.** Expected: PASS. This includes govulncheck. To run only that: `docker build --target govulncheck --no-cache-filter govulncheck deploy/caddy`.
+- [x] **Step 4: Run it again.** Expected: PASS. This includes govulncheck. To run only that: `docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy`.
 
 - [x] **Step 5: Commit** as `build: add container images`.
 
@@ -649,7 +649,7 @@ Later commits on that branch that don't touch workflows can go up with Claude's 
   | `codeql` | JavaScript/TypeScript, Go and Actions |
   | `dependencies` | dependency review on pull requests, Trivy on files |
   | `workflows` | actionlint and zizmor |
-  | `caddy-module` | govulncheck: `docker build --target govulncheck --no-cache-filter govulncheck deploy/caddy` |
+  | `caddy-module` | govulncheck: `docker build --target govulncheck --no-cache-filter govulncheck --output type=cacheonly deploy/caddy` |
   | `infra` | `tofu fmt -check`, `tofu validate` with `-backend=false`, `tofu test`, ansible-lint. No secrets. Always runs, and skips its work when `infra/` is unchanged, because a required check that never starts blocks merging |
 
   Then write `commits.yml` with one job, `commits`: commitlint over the pull request's commits and its title, because the title becomes the commit message on `dev`. It has its own file so that it can also run on the `edited` event: a changed title is checked again without rerunning everything else. Pass the title through `env:`, never `${{ }}` inside `run:`, because anyone who opens a pull request can choose it.
@@ -831,7 +831,7 @@ Do this together, in one sitting. **Never paste a secret into Claude, a chat or 
 **Interfaces:**
 - Consumes: the WireGuard addresses and `volume_device` from Task 13. Public keys (founders' SSH keys, `deploy` SSH keys, WireGuard keys) live in `group_vars/`, taken from the `.pub` files founders sent in Task 14.
 - Produces on each server:
-  - `/srv/palimpsa/data`, the mounted volume, with the marker file and an empty `probe/` folder;
+  - `/srv/palimpsa/data`, the mounted volume, mode 0755, with the marker file, an empty `probe/` folder, `postgres/` (owner 999) and `caddy/` (owner 65532). Renaming `postgres/` later would make PostgreSQL start a new, empty database: the marker only proves that the disk is there;
   - `/etc/palimpsa/secrets/`, mode 0700, root;
   - `/etc/palimpsa/environment` with `PALIMPSA_ENV`, `PALIMPSA_DOMAIN`, `USER_HOSTS`, `EMAIL_MODE=brevo`, `BACKUPS_EXPECTED=true`, `DISK_PATHS` and the `BACKUP_*` settings;
   - one login per founder, SSH key only, with passwordless `sudo`: every use of the key already needs Touch ID or Windows Hello;

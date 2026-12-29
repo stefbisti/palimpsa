@@ -23,6 +23,10 @@
 
 # Also not inside the folders above.
 **/.env*
+**/.npmrc
+**/*.pem
+**/*.key
+**/id_*
 **/node_modules
 **/dist
 **/tests
